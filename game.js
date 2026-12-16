@@ -49,6 +49,12 @@
     let list = DATA.people || [];
     // data.js can group names by tier instead: tiers: { "Plankton": [...], "Deep Cut": [...] }
     if (DATA.tiers) list = Object.entries(DATA.tiers).flatMap(([t, names]) => names.map((nm) => ({ name: nm, tier: t })));
+    // or raw 0-5 rankings (5 = rarest), one number or several (averaged): ranks: { "Name": [3, 4, 2] }
+    if (DATA.ranks) list = Object.entries(DATA.ranks).map(([nm, v]) => {
+      const arr = (Array.isArray(v) ? v : [v]).map(Number).filter((x) => !isNaN(x));
+      const avg = arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+      return { name: nm, rarity: Math.max(0, Math.min(5, avg)) * 20 };
+    });
     const n = list.length, seen = new Set(), out = [];
     list.forEach((e, i) => {
       const o = typeof e === 'string' ? { name: e } : e;
@@ -67,7 +73,9 @@
     if (r < 0.8) return { label: 'Rare', cls: 't-rare' };
     return { label: 'Legendary', cls: 't-legend' };
   }
-  const fillFor = (r) => Math.round(12 + 33 * r); // most common +12 → rarest +45
+  // how much each rarity level (0-5) fills the 100-point hearts bar. EDIT HERE to change the scaling.
+  const FILL = [12, 19, 25, 32, 38, 45];
+  const fillFor = (r) => { const x = Math.max(0, Math.min(1, r)) * (FILL.length - 1), i = Math.min(Math.floor(x), FILL.length - 2); return Math.round(FILL[i] + (FILL[i + 1] - FILL[i]) * (x - i)); };
 
   function findMatch(input, pool) {
     const q = norm(input); if (!q) return null;

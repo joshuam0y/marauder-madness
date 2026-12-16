@@ -38,35 +38,36 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 
 ## data.js format
 
-Every person goes in one of 6 secret rarity tiers, ordered most common → rarest:
+Josh and 2 friends each rank every person **0–5 (5 = rarest)**:
 
-| Tier | Bar fill |
-|---|---|
-| Plankton | +12 |
-| Too Clever | +19 |
-| Schooler | +25 |
-| Rare | +32 |
-| Deep Cut | +38 |
-| One in a Krillion | +45 |
+| Rank | Name | Bar fill (out of 100) |
+|---|---|---|
+| 0 | Plankton | +12 |
+| 1 | Too Clever | +19 |
+| 2 | Schooler | +25 |
+| 3 | Rare | +32 |
+| 4 | Deep Cut | +38 |
+| 5 | One in a Krillion | +45 |
+
+Bar fill is the `FILL` array in `game.js`. Josh wants it to match Krillion's scaling. These numbers are placeholders until Josh gives the real values. An averaged rank like 3.33 fills in between levels.
 
 ```js
 window.YEARBOOK = {
   sample: false,
-  tiers: {
-    "Plankton": ["Name", "Name"],
-    "Too Clever": [...], "Schooler": [...], "Rare": [...], "Deep Cut": [...], "One in a Krillion": [...]
+  ranks: {
+    "Full Name": [3, 4, 2],   // Josh, friend 1, friend 2 (averaged); a single number also works
   }
 };
 ```
-The tier names are set in `TIERS` in `game.js`. Spelling there must match `data.js`, ignoring case. (Older formats still work: a plain `people` list ordered most common → rarest, or `{ name, rarity: 0-100 }` entries.)
+(Older formats still work: `tiers: { "Plankton": [...] }`, a plain `people` list ordered common → rare, or `{ name, rarity: 0-100 }` entries.)
 
 ## NEXT STEP: load the real names (waiting on Josh)
 
 Josh will provide the full yearbook name list. Josh and 2 friends will each rank how well-known every person is.
 
-1. Josh and 2 friends each put every person into a tier (Plankton=0, Too Clever=1, Schooler=2, Rare=3, Deep Cut=4, One in a Krillion=5). Average the three numbers per person, round to the nearest tier, and flag anyone the three disagree on by 2 or more tiers.
-2. **Show Josh the combined tiers, including the flagged disagreements, and get approval before committing.**
-3. Write the result into `data.js` under `tiers`, and set `sample: false`.
+1. Put the three 0–5 rankings into `ranks` as `[josh, friend1, friend2]`. The game averages them. Flag anyone whose three numbers are 2 or more apart.
+2. **Show Josh the averaged ranks and the flagged disagreements, and get approval before committing.**
+3. Set `sample: false` in `data.js`.
 4. Commit and push to `main`. GitHub Pages redeploys in about a minute.
 
 **Names:** use full names. Josh decided this on 2026-12-16, knowing the repo is public.
