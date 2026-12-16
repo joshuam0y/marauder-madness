@@ -13,7 +13,9 @@
   const FUSE = { short: [8, 20], normal: [10, 30], long: [20, 45] };
   const FLOOR = 8000;        // the puffer always reaches you with at least this much fuse
   const POP_PAUSE = 5000;    // how long the "POP!" screen shows before the next round
-  const BAR_MAX = 100;
+  // Krillion-style scaling (best available info, see HANDOFF.md): 600 points per heart, max 5 hearts
+  const BAR_MAX = 600;
+  const HEART_CAP = 5;
 
   // ───────── helpers ─────────
   const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -73,8 +75,8 @@
     if (r < 0.8) return { label: 'Rare', cls: 't-rare' };
     return { label: 'Legendary', cls: 't-legend' };
   }
-  // how much each rarity level (0-5) fills the 100-point hearts bar. EDIT HERE to change the scaling.
-  const FILL = [12, 19, 25, 32, 38, 45];
+  // points per rarity level 0-5 (Plankton … One in a Krillion). EDIT HERE to change the scaling.
+  const FILL = [10, 20, 30, 40, 50, 60];
   const fillFor = (r) => { const x = Math.max(0, Math.min(1, r)) * (FILL.length - 1), i = Math.min(Math.floor(x), FILL.length - 2); return Math.round(FILL[i] + (FILL[i + 1] - FILL[i]) * (x - i)); };
 
   function findMatch(input, pool) {
@@ -259,7 +261,7 @@
       h.usedKeys.add(m.key); g.used.push({ n: m.name });
       const p = g.pl[seat], gain = fillFor(m.rarity);
       p.bar += gain; let life = false;
-      if (p.bar >= BAR_MAX) { p.bar -= BAR_MAX; p.lives++; life = true; }
+      if (p.bar >= BAR_MAX) { if (p.lives < HEART_CAP) { p.bar -= BAR_MAX; p.lives++; life = true; } else p.bar = BAR_MAX; }
       g.bonus = { n: (g.bonus ? g.bonus.n : 0) + 1, seat, name: m.name, life };
       g.turn = nextAlive(g, seat);
       const now = Date.now();

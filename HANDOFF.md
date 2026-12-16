@@ -40,16 +40,23 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 
 Josh and 2 friends each rank every person **0–5 (5 = rarest)**:
 
-| Rank | Name | Bar fill (out of 100) |
+| Rank | Name | Points |
 |---|---|---|
-| 0 | Plankton | +12 |
-| 1 | Too Clever | +19 |
-| 2 | Schooler | +25 |
-| 3 | Rare | +32 |
-| 4 | Deep Cut | +38 |
-| 5 | One in a Krillion | +45 |
+| 0 | Plankton | 10 |
+| 1 | Too Clever | 20 |
+| 2 | Schooler | 30 |
+| 3 | Rare | 40 |
+| 4 | Deep Cut | 50 |
+| 5 | One in a Krillion | 60 |
 
-Bar fill is the `FILL` array in `game.js`. Josh wants it to match Krillion's scaling. These numbers are placeholders until Josh gives the real values. An averaged rank like 3.33 fills in between levels.
+**600 points = +1 heart, with a cap of 5 hearts.** Everyone starts with 2. These are `FILL`, `BAR_MAX`, and `HEART_CAP` in `game.js`.
+
+Josh wants this to match Krillion. Krillion doesn't publish its numbers. The sources (checked 2026-12-16):
+- krillion.mom/guides/daily-scoring/ tallies solo games with Plankton = 10 and Schooler = 30. The other tiers are extrapolated at +10 per level.
+- krillion.mom/guides/rare-answers-hearts/ shows a Puffer Party room with "Points / Heart 600, Heart Cap 5". The cap of 5 also appears on pufferparty.wiki.
+- krillion.io/faq only describes rarity in general terms (familiarity data, or an LLM plus a manual check).
+
+An averaged rank like 3.33 scores in between levels.
 
 ```js
 window.YEARBOOK = {
