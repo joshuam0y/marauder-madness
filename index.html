@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#0b3a5c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Yearbook Puffer</title>
-  <meta name="description" content="A hot-potato yearbook party game: name a classmate who fits the category before the puffer pops.">
+  <meta name="description" content="A hot-potato yearbook party game. Everyone joins from their own phone with a room code.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐡</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,116 +14,162 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="bubbles" aria-hidden="true">
-    <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+  <div class="sea" aria-hidden="true">
+    <div class="rays"></div>
+    <div class="bubbles"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <svg class="seaweed" viewBox="0 0 400 120" preserveAspectRatio="none">
+      <path class="weed w1" d="M30 120 C 20 90, 45 70, 30 40 C 20 20, 40 10, 35 0"/>
+      <path class="weed w2" d="M60 120 C 70 95, 50 80, 62 55 C 72 35, 55 25, 64 10"/>
+      <path class="weed w3" d="M340 120 C 330 92, 355 75, 342 48 C 332 28, 350 18, 346 4"/>
+      <path class="weed w1" d="M372 120 C 382 100, 362 85, 374 62 C 384 44, 368 34, 376 20"/>
+      <path class="sand" d="M0 120 L0 104 Q 100 92 200 104 T 400 100 L400 120 Z"/>
+    </svg>
   </div>
 
   <main id="app">
-    <!-- ───────── SETUP ───────── -->
-    <section id="setup" class="screen active">
+    <!-- ───────── HOME ───────── -->
+    <section id="home" class="screen">
       <h1 class="logo">Yearbook <span>Puffer</span></h1>
-      <p class="tag">Name a classmate who fits the category, then pass the puffer before it pops.</p>
+      <p class="tag">Name a classmate and pass the puffer before it pops. Rarer names score more. Everyone plays on their own phone.</p>
 
       <div class="card">
-        <h2>Players</h2>
-        <form id="add-player" autocomplete="off">
-          <input id="player-name" placeholder="Add a player" maxlength="18" aria-label="Player name">
-          <button type="submit">Add</button>
+        <label class="field"><span>Your name</span>
+          <input id="name" maxlength="16" autocomplete="off" placeholder="Name" autocapitalize="words" enterkeyhint="done">
+        </label>
+        <button id="host" class="big">Host a room</button>
+        <div class="or"><span>or join with a code</span></div>
+        <form id="join-form" class="row-form" autocomplete="off">
+          <input id="code" maxlength="4" placeholder="ABCD" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Room code">
+          <button type="submit">Join</button>
         </form>
-        <ul id="player-list"></ul>
-        <p class="hint" id="player-hint">Add at least 2 players.</p>
-      </div>
-
-      <div class="card settings">
-        <label>Starting lives
-          <select id="opt-lives">
-            <option value="1">1</option>
-            <option value="2" selected>2</option>
-            <option value="3">3</option>
-          </select>
-        </label>
-        <label>Fuse
-          <select id="opt-fuse">
-            <option value="short">Short</option>
-            <option value="normal" selected>Normal</option>
-            <option value="long">Long</option>
-          </select>
-        </label>
+        <button id="rejoin" class="ghost hidden"></button>
+        <p class="net-line" id="home-net"></p>
       </div>
 
       <details class="card rules">
         <summary>How to play</summary>
         <ul>
-          <li>Each round shows a yearbook category, like <em>Class Clown</em>.</li>
-          <li>Whoever holds the puffer types a classmate who made that list. A correct answer passes the puffer to the next player.</li>
-          <li>The fuse is hidden. If the puffer pops while you're holding it, you lose a life.</li>
-          <li><strong>Rarer answers fill your bar more.</strong> Fill the bar and you get a life back.</li>
-          <li>You can't repeat a name someone already said this round. Last player alive wins.</li>
+          <li>The host opens a room. Friends join from their own phones with the 4-letter code.</li>
+                    <li>Whoever holds the puffer names anyone in the yearbook. A good answer passes it to the next player.</li>
+          <li>The fuse is hidden and the whole room shares it. You always get at least 8 seconds when the puffer reaches you.</li>
+          <li>If it pops in your hands, you lose a heart. Everyone starts with 2.</li>
+          <li><strong>The rarer the person, the more your bar fills.</strong> Well-known names barely move it, and deep cuts fill it fast. A full bar earns a heart.</li>
+          <li>No repeats in a round. Last one standing wins.</li>
         </ul>
       </details>
-
-      <button id="start" class="big" disabled>Start game</button>
       <p class="hint center" id="data-info"></p>
+    </section>
+
+    <!-- ───────── LOBBY ───────── -->
+    <section id="lobby" class="screen">
+      <header class="topbar">
+        <span class="kicker">Lobby</span>
+        <button class="icon leave" aria-label="Leave room">✕</button>
+      </header>
+      <div class="code-card">
+        <span>Room code</span>
+        <b id="lobby-code">····</b>
+        <button id="share" class="pill-btn">Share invite link</button>
+      </div>
+      <p class="net-line" id="lobby-net"></p>
+
+      <div class="card">
+        <h2 id="lobby-count">Players</h2>
+        <ul id="lobby-players" class="lobby-players"></ul>
+      </div>
+
+      <div class="card settings" id="lobby-settings">
+        <label>Starting hearts
+          <select id="opt-lives"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+        </label>
+        <label>Fuse
+          <select id="opt-fuse"><option value="short">Short</option><option value="normal">Normal</option><option value="long">Long</option></select>
+        </label>
+      </div>
+      <p class="hint center" id="lobby-opts"></p>
+
+      <button id="start" class="big">Start game</button>
+      <p class="hint center" id="lobby-wait">Waiting for the host to start…</p>
     </section>
 
     <!-- ───────── GAME ───────── -->
     <section id="game" class="screen">
       <header class="topbar">
-        <span id="round-label">Round 1</span>
+        <span class="kicker" id="room-tag"></span>
         <div class="top-actions">
           <button id="mute" class="icon" aria-label="Toggle sound">🔊</button>
-          <button id="quit" class="icon" aria-label="Quit game">✕</button>
+          <button class="icon leave" aria-label="Leave game">✕</button>
         </div>
       </header>
 
       <div class="category-box">
-        <div class="category-kicker">Category</div>
+        <div class="category-kicker" id="round-label">Round 1</div>
         <div id="category"></div>
         <div id="left-count"></div>
       </div>
 
-      <div class="stage">
+      <div id="arena">
+        <div id="seats"></div>
         <div id="puffer-wrap">
-          <div id="puffer-inner">
-            <svg id="puffer" viewBox="-115 -115 230 230" aria-hidden="true">
-              <g id="spikes"></g>
-              <path class="tail" d="M56 0 L98 -30 Q90 0 98 30 Z"/>
-              <circle id="body" r="62"/>
-              <ellipse class="belly" cx="-8" cy="24" rx="44" ry="28"/>
-              <g class="spots">
-                <circle cx="10" cy="-34" r="5"/><circle cx="28" cy="-20" r="4"/>
-                <circle cx="-10" cy="-44" r="3.5"/><circle cx="34" cy="2" r="3.5"/>
-              </g>
-              <path class="fin" d="M12 8 q26 4 22 30 q-16 -6 -22 -30z"/>
-              <circle class="eye" cx="-28" cy="-18" r="14"/>
-              <circle class="pupil" cx="-32" cy="-17" r="6.5"/>
-              <circle class="glint" cx="-34" cy="-20" r="2"/>
-              <circle class="eye" cx="2" cy="-24" r="11"/>
-              <circle class="pupil" cx="-1" cy="-23" r="5"/>
-              <ellipse class="mouth" cx="-58" cy="8" rx="7" ry="6"/>
-            </svg>
+          <div id="puffer-move">
+            <div id="puffer-inner">
+              <svg id="puffer" viewBox="-115 -115 230 230" aria-hidden="true">
+                <defs>
+                  <radialGradient id="bodyShade" cx="-0.3" cy="-0.35" r="1.1">
+                    <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+                    <stop offset=".45" stop-color="#fff" stop-opacity="0"/>
+                    <stop offset="1" stop-color="#000" stop-opacity=".22"/>
+                  </radialGradient>
+                </defs>
+                <g id="spikes"></g>
+                <path class="tail" d="M56 0 L98 -30 Q90 0 98 30 Z"/>
+                <path class="tail-line" d="M64 -6 L90 -22 M64 6 L90 22"/>
+                <circle id="body" r="62"/>
+                <ellipse class="belly" cx="-8" cy="24" rx="44" ry="28"/>
+                <g class="spots">
+                  <circle cx="10" cy="-34" r="5"/><circle cx="28" cy="-20" r="4"/>
+                  <circle cx="-10" cy="-44" r="3.5"/><circle cx="34" cy="2" r="3.5"/>
+                </g>
+                <circle r="62" fill="url(#bodyShade)"/>
+                <path class="fin" d="M12 8 q26 4 22 30 q-16 -6 -22 -30z"/>
+                <ellipse class="blush" cx="-44" cy="6" rx="9" ry="5"/>
+                <ellipse class="blush" cx="10" cy="-4" rx="7" ry="4"/>
+                <circle class="eye" cx="-28" cy="-18" r="14"/>
+                <circle class="pupil" cx="-32" cy="-17" r="6.5"/>
+                <circle class="glint" cx="-34" cy="-20" r="2"/>
+                <circle class="eye" cx="2" cy="-24" r="11"/>
+                <circle class="pupil" cx="-1" cy="-23" r="5"/>
+                <circle class="glint" cx="-3" cy="-25" r="1.6"/>
+                <g class="brows">
+                  <path d="M-42 -38 L-16 -30"/><path d="M-8 -40 L12 -36"/>
+                </g>
+                <ellipse class="mouth" cx="-58" cy="8" rx="7" ry="6"/>
+                <path class="sweat" d="M30 -58 q8 12 0 18 q-8 -6 0 -18z"/>
+              </svg>
+            </div>
+            <div id="burst"></div>
           </div>
-          <div id="burst"></div>
         </div>
-        <div id="holder"></div>
       </div>
 
-      <form id="answer-form" autocomplete="off">
-        <input id="answer" placeholder="Type a name…" aria-label="Your answer" autocapitalize="words" spellcheck="false">
+      <div id="status"></div>
+      <form id="answer-form" class="row-form" autocomplete="off">
+        <input id="answer" maxlength="40" placeholder="Name a classmate…" aria-label="Your answer" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="send">
         <button type="submit">Pass</button>
       </form>
-      <div id="feedback" aria-live="polite"></div>
+            <div id="feedback" aria-live="polite"></div>
       <div id="used"></div>
-
-      <ul id="scoreboard"></ul>
+      <p class="net-line small" id="game-net"></p>
     </section>
   </main>
 
   <div id="overlay" class="overlay hidden">
     <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
   </div>
+  <div id="toast" class="toast hidden"></div>
 
   <script src="data.js"></script>
+  <script src="relay.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
