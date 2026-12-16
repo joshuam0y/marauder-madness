@@ -42,12 +42,19 @@
   // ───────── data ─────────
   // one pool: everyone in the yearbook, ordered most well-known → rarest
   const PROMPT = 'Name someone in the yearbook';
+  // rarity tiers, most common → rarest (never shown to players)
+  const TIERS = ['Plankton', 'Too Slever', 'Schooler', 'Rare', 'Deep Cut'];
+  const tierRarity = (t) => { const i = TIERS.findIndex((x) => norm(x) === norm(t)); return i < 0 ? null : i / (TIERS.length - 1); };
   const people = (() => {
-    const list = DATA.people || [], n = list.length, seen = new Set(), out = [];
+    let list = DATA.people || [];
+    // data.js can group names by tier instead: tiers: { "Plankton": [...], "Deep Cut": [...] }
+    if (DATA.tiers) list = Object.entries(DATA.tiers).flatMap(([t, names]) => names.map((nm) => ({ name: nm, tier: t })));
+    const n = list.length, seen = new Set(), out = [];
     list.forEach((e, i) => {
       const o = typeof e === 'string' ? { name: e } : e;
       const key = norm(o.name); if (!key || seen.has(key)) return; seen.add(key);
-      const r = o.rarity != null ? Math.max(0, Math.min(100, Number(o.rarity))) / 100 : (n === 1 ? 0.5 : i / (n - 1));
+      const tr = o.tier != null ? tierRarity(o.tier) : null;
+      const r = o.rarity != null ? Math.max(0, Math.min(100, Number(o.rarity))) / 100 : tr != null ? tr : (n === 1 ? 0.5 : i / (n - 1));
       out.push({ name: o.name, key, rarity: r });
     });
     return out;

@@ -38,26 +38,34 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 
 ## data.js format
 
+Every person goes in one of 5 secret rarity tiers, ordered most common → rarest:
+
+| Tier | Bar fill |
+|---|---|
+| Plankton | +12 |
+| Too Slever | +20 |
+| Schooler | +29 |
+| Rare | +37 |
+| Deep Cut | +45 |
+
 ```js
 window.YEARBOOK = {
-  sample: true,            // set to false once real names are in
-  people: [
-    "Most Known Person",   // first = most common answer = fewest points
-    "...",
-    "Least Known Person",  // last = rarest = most points
-    { name: "Someone", rarity: 90 }  // optional manual rarity, 0 (everyone says them) to 100 (nobody does)
-  ]
+  sample: false,
+  tiers: {
+    "Plankton": ["Name", "Name"],
+    "Too Slever": [...], "Schooler": [...], "Rare": [...], "Deep Cut": [...]
+  }
 };
 ```
-Rarity defaults to list position: index / (count − 1).
+The tier names are set in `TIERS` in `game.js`. Spelling there must match `data.js`, ignoring case. (Older formats still work: a plain `people` list ordered most common → rarest, or `{ name, rarity: 0-100 }` entries.)
 
 ## NEXT STEP: load the real names (waiting on Josh)
 
 Josh will provide the full yearbook name list. Josh and 2 friends will each rank how well-known every person is.
 
-1. Combine the three rankings into one rarity score per person. Suggested method: average each person's rank position across the three lists. Also nudge rarity up for anyone who appears near the bottom of two or more lists.
-2. **Show Josh the combined rarity list and get approval before committing it.**
-3. Write it into `data.js` sorted from most known to least known (or with explicit `rarity` values), and set `sample: false`.
+1. Josh and 2 friends each put every person into a tier (Plankton=0, Too Slever=1, Schooler=2, Rare=3, Deep Cut=4). Average the three numbers per person, round to the nearest tier, and flag anyone the three disagree on by 2 or more tiers.
+2. **Show Josh the combined tiers, including the flagged disagreements, and get approval before committing.**
+3. Write the result into `data.js` under `tiers`, and set `sample: false`.
 4. Commit and push to `main`. GitHub Pages redeploys in about a minute.
 
 **Names:** use full names. Josh decided this on 2026-12-16, knowing the repo is public.

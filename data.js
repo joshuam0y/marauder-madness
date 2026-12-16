@@ -1,22 +1,19 @@
 // ─────────────────────────────────────────────────────────────
 // YEARBOOK DATA: edit this file to load your real class.
+// Rarity is SECRET: players never see it. It only sets how much
+// a correct answer fills the hearts bar.
 //
-// List everyone in the yearbook, ordered from MOST WELL-KNOWN (common
-// answer, fewest points) to LEAST KNOWN (rare answer, most points).
-// Rarity is figured from the order automatically.
-//
-// To set someone's rarity by hand, use { name: "...", rarity: 0-100 }
-// (0 = everyone thinks of them, 100 = nobody does).
+// Put every person in one rarity tier, most common → rarest:
+//   Plankton (+12) · Too Slever (+20) · Schooler (+29) · Rare (+37) · Deep Cut (+45)
 // ─────────────────────────────────────────────────────────────
 window.YEARBOOK = {
   sample: true, // flip to false once real names are in
 
-  people: [
-    "Sofia Reyes", "Marcus Webb", "Jordan Hale", "Chloe Martin", "Jake Rivera",
-    "Priya Nair", "Ryan Foster", "Hannah Kim", "Ethan Park", "Zoe Grant",
-    "Ben Carter", "Olivia Chen", "Diego Alvarez", "Maya Patel", "Tyler Nguyen",
-    "Grace Liu", "Liam O'Connor", "Nina Shah", "Avery Brooks", "Sam Ortiz",
-    "Isabel Cruz", "Max Romero", "Leah Thompson", "Noah Bennett", "Jade Wilson",
-    "Caleb Ward", "Owen Mitchell", "Emma Davis", "Ava Sullivan", "Lucas Moreau"
-  ]
+  tiers: {
+    "Plankton":   ["Sofia Reyes", "Marcus Webb", "Jordan Hale", "Chloe Martin", "Jake Rivera", "Priya Nair"],
+    "Too Slever": ["Ryan Foster", "Hannah Kim", "Ethan Park", "Zoe Grant", "Ben Carter", "Olivia Chen"],
+    "Schooler":   ["Diego Alvarez", "Maya Patel", "Tyler Nguyen", "Grace Liu", "Liam O'Connor", "Nina Shah"],
+    "Rare":       ["Avery Brooks", "Sam Ortiz", "Isabel Cruz", "Max Romero", "Leah Thompson", "Noah Bennett"],
+    "Deep Cut":   ["Jade Wilson", "Caleb Ward", "Owen Mitchell", "Emma Davis", "Ava Sullivan", "Lucas Moreau"]
+  }
 };
