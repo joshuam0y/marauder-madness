@@ -2,7 +2,7 @@
 
 An online hot-potato party game with names from our yearbook. Everyone joins from their own phone with a 4-letter room code.
 
-Play it at https://joshuam0y.github.io/yearbook-puffer/
+Play it at https://joshuam0y.github.io/marauder-madness/
 
 - The host opens a room, and friends join with the code or the invite link.
 - Every round, whoever holds the puffer names someone in the yearbook. A valid name passes the puffer on.

@@ -2,8 +2,8 @@
 
 Read this file first. It explains what the game is, how the code is laid out, what is finished, and what to do next.
 
-**Live site:** https://joshuam0y.github.io/yearbook-puffer/ (GitHub Pages, deploys from `main`, root folder)
-**Repo:** https://github.com/joshuam0y/yearbook-puffer
+**Live site:** https://joshuam0y.github.io/marauder-madness/ (GitHub Pages, deploys from `main`, root folder)
+**Repo:** https://github.com/joshuam0y/marauder-madness
 
 ## What the game is
 
@@ -96,7 +96,7 @@ Ideas if wanted:
 
 ## Rules for agents working on this
 - **Never show a name's rarity to players.** No tier labels, point values, rarity colors, or lists of rare names. Rarity stays on the host, and only the hearts bar moving shows anything.
-- The game is called **Marauder Madness** (the school mascot is the Marauders). The repo and URL stay `yearbook-puffer` so shared links keep working.
+- The game is called **Marauder Madness** (the school mascot is the Marauders). The repo is `marauder-madness` (renamed from `yearbook-puffer` on 2026-12-16).
 - Keep the current puffer art (now wearing a pirate hat and eyepatch) and the visual style. Josh likes it.
 - Don't add autocomplete for names.
 - Don't remove `relay.js` encryption, and keep the room protocol compatible.
