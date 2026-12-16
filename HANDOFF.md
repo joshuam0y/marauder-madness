@@ -1,4 +1,4 @@
-# Handoff: Yearbook Puffer
+# Handoff: Marauder Madness
 
 Read this file first. It explains what the game is, how the code is laid out, what is finished, and what to do next.
 
@@ -38,22 +38,23 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 
 ## data.js format
 
-Every person goes in one of 5 secret rarity tiers, ordered most common → rarest:
+Every person goes in one of 6 secret rarity tiers, ordered most common → rarest:
 
 | Tier | Bar fill |
 |---|---|
 | Plankton | +12 |
-| Too Clever | +20 |
-| Schooler | +29 |
-| Rare | +37 |
-| Deep Cut | +45 |
+| Too Clever | +19 |
+| Schooler | +25 |
+| Rare | +32 |
+| Deep Cut | +38 |
+| One in a Krillion | +45 |
 
 ```js
 window.YEARBOOK = {
   sample: false,
   tiers: {
     "Plankton": ["Name", "Name"],
-    "Too Clever": [...], "Schooler": [...], "Rare": [...], "Deep Cut": [...]
+    "Too Clever": [...], "Schooler": [...], "Rare": [...], "Deep Cut": [...], "One in a Krillion": [...]
   }
 };
 ```
@@ -63,7 +64,7 @@ The tier names are set in `TIERS` in `game.js`. Spelling there must match `data.
 
 Josh will provide the full yearbook name list. Josh and 2 friends will each rank how well-known every person is.
 
-1. Josh and 2 friends each put every person into a tier (Plankton=0, Too Clever=1, Schooler=2, Rare=3, Deep Cut=4). Average the three numbers per person, round to the nearest tier, and flag anyone the three disagree on by 2 or more tiers.
+1. Josh and 2 friends each put every person into a tier (Plankton=0, Too Clever=1, Schooler=2, Rare=3, Deep Cut=4, One in a Krillion=5). Average the three numbers per person, round to the nearest tier, and flag anyone the three disagree on by 2 or more tiers.
 2. **Show Josh the combined tiers, including the flagged disagreements, and get approval before committing.**
 3. Write the result into `data.js` under `tiers`, and set `sample: false`.
 4. Commit and push to `main`. GitHub Pages redeploys in about a minute.
@@ -90,7 +91,8 @@ Ideas if wanted:
 
 ## Rules for agents working on this
 - **Never show a name's rarity to players.** No tier labels, point values, rarity colors, or lists of rare names. Rarity stays on the host, and only the hearts bar moving shows anything.
-- Keep the current puffer art and visual style. Josh likes it.
+- The game is called **Marauder Madness** (the school mascot is the Marauders). The repo and URL stay `yearbook-puffer` so shared links keep working.
+- Keep the current puffer art (now wearing a pirate hat and eyepatch) and the visual style. Josh likes it.
 - Don't add autocomplete for names.
 - Don't remove `relay.js` encryption, and keep the room protocol compatible.
 - Test on a phone-sized viewport (about 390×844).

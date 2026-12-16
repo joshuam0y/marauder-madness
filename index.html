@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#0b3a5c">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>Yearbook Puffer</title>
-  <meta name="description" content="A hot-potato yearbook party game. Everyone joins from their own phone with a room code.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐡</text></svg>">
+  <title>Marauder Madness</title>
+  <meta name="description" content="Marauder Madness: a hot-potato yearbook party game. Everyone joins from their own phone with a room code.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏴‍☠️</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -29,8 +29,9 @@
   <main id="app">
     <!-- ───────── HOME ───────── -->
     <section id="home" class="screen">
-      <h1 class="logo">Yearbook <span>Puffer</span></h1>
-      <p class="tag">Name a classmate and pass the puffer before it pops. Rarer names score more. Everyone plays on their own phone.</p>
+      <div class="logo-flag" aria-hidden="true">🏴‍☠️</div>
+      <h1 class="logo">Marauder <span>Madness</span></h1>
+      <p class="tag">Name a classmate and pass the puffer before it blows. Everyone plays on their own phone. Last marauder standing wins.</p>
 
       <div class="card">
         <label class="field"><span>Your name</span>
@@ -144,6 +145,18 @@
                   <path d="M-42 -38 L-16 -30"/><path d="M-8 -40 L12 -36"/>
                 </g>
                 <ellipse class="mouth" cx="-58" cy="8" rx="7" ry="6"/>
+                <g class="patch">
+                  <path class="strap" d="M-60 -44 L62 -16"/>
+                  <ellipse cx="2" cy="-24" rx="13" ry="12"/>
+                </g>
+                <g class="hat" transform="rotate(-10)">
+                  <path class="crown" d="M-40 -56 Q-34 -104 0 -102 Q34 -104 40 -56 Q0 -64 -40 -56Z"/>
+                  <path class="band" d="M-39 -62 Q0 -70 39 -62"/>
+                  <path class="brim" d="M-74 -50 Q-56 -76 -30 -62 Q0 -70 30 -62 Q56 -76 74 -50 Q40 -60 0 -54 Q-40 -60 -74 -50Z"/>
+                  <circle class="skull" cx="0" cy="-84" r="7"/>
+                  <path class="bones" d="M-11 -73 L11 -91 M11 -73 L-11 -91"/>
+                  <circle class="skull-eye" cx="-2.6" cy="-85" r="1.6"/><circle class="skull-eye" cx="2.6" cy="-85" r="1.6"/>
+                </g>
                 <path class="sweat" d="M30 -58 q8 12 0 18 q-8 -6 0 -18z"/>
               </svg>
             </div>

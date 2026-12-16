@@ -1,4 +1,4 @@
-# Yearbook Puffer 🐡
+# Marauder Madness 🏴‍☠️
 
 An online hot-potato party game with names from our yearbook. Everyone joins from their own phone with a 4-letter room code.
 

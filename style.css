@@ -72,7 +72,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 @keyframes sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 
 /* ───────── shared bits ───────── */
-.logo { font-size: clamp(2.5rem, 12vw, 3.6rem); line-height: 1; margin: 22px 0 6px; text-align: center; font-weight: 800; letter-spacing: -0.5px; }
+.logo { font-size: clamp(2.5rem, 12vw, 3.6rem); line-height: 1; margin: 6px 0 6px; text-align: center; font-weight: 800; letter-spacing: -0.5px; }
 .logo span { color: var(--accent); display: block; text-shadow: 0 4px 0 var(--accent-dark); }
 .tag { text-align: center; color: var(--muted); margin: 8px auto 18px; max-width: 34ch; line-height: 1.35; }
 .card { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
@@ -200,6 +200,15 @@ select option { color: #000; }
 .pupil { fill: #111; }
 .glint { fill: #fff; }
 .mouth { fill: #a3361a; }
+.patch ellipse { fill: #15110d; }
+.strap { stroke: #15110d; stroke-width: 4; stroke-linecap: round; }
+.crown, .brim { fill: #1d1a24; stroke: #000; stroke-opacity: .25; stroke-width: 2; }
+.band { fill: none; stroke: var(--accent); stroke-width: 4; }
+.skull { fill: #f4efe2; }
+.bones { stroke: #f4efe2; stroke-width: 3.2; stroke-linecap: round; }
+.skull-eye { fill: #1d1a24; }
+.logo-flag { text-align: center; font-size: 3rem; line-height: 1; margin-top: 18px; animation: wave 2.4s ease-in-out infinite alternate; transform-origin: left bottom; }
+@keyframes wave { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
 .blush { fill: #ff6b6b; opacity: calc(0.15 + 0.5 * var(--p)); }
 .brows path { stroke: #4a2a00; stroke-width: 5; stroke-linecap: round; opacity: calc(var(--p) * 1.6 - 0.4); }
 .sweat { fill: #8fd8ff; opacity: calc(var(--p) * 3 - 2); animation: drip 0.8s ease-in infinite; }

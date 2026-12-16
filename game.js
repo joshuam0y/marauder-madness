@@ -1,4 +1,4 @@
-// Yearbook Puffer: online hot-potato with yearbook categories.
+// Marauder Madness: online hot-potato with yearbook categories.
 // Room protocol modeled on Starting Five's Hot Shot: the host's phone runs the game and keeps the
 // hidden fuse to itself; other phones send answers and get the game state back over relay.js.
 (() => {
@@ -43,7 +43,7 @@
   // one pool: everyone in the yearbook, ordered most well-known → rarest
   const PROMPT = 'Name someone in the yearbook';
   // rarity tiers, most common → rarest (never shown to players)
-  const TIERS = ['Plankton', 'Too Clever', 'Schooler', 'Rare', 'Deep Cut'];
+  const TIERS = ['Plankton', 'Too Clever', 'Schooler', 'Rare', 'Deep Cut', 'One in a Krillion'];
   const tierRarity = (t) => { const i = TIERS.findIndex((x) => norm(x) === norm(t)); return i < 0 ? null : i / (TIERS.length - 1); };
   const people = (() => {
     let list = DATA.people || [];
@@ -483,7 +483,7 @@
     const g = ST.g; if (!g || current !== 'game') return;
     const me = mySeat();
     if (g.phase === 'over') { el.status.innerHTML = ''; return; }
-    if (g.phase === 'pop') { el.status.innerHTML = '<span class="big-status">💥 POP!</span>'; return; }
+    if (g.phase === 'pop') { el.status.innerHTML = '<span class="big-status">💥 KABOOM!</span>'; return; }
     const holder = g.pl[g.turn];
     if (g.turn === me) { el.status.innerHTML = '<span class="big-status you">Your turn! Name someone</span>'; return; }
     const k = g.round + ':' + g.turn + ':' + g.used.length;
@@ -523,7 +523,7 @@
     const who = p.seat === me ? 'You' : esc(p.name);
     showModal('pop' + p.n, `
       <div class="modal-emoji">💥</div>
-      <h2>POP!</h2>
+      <h2>KABOOM!</h2>
       <p class="modal-big">${who} ${p.out ? (p.seat === me ? 'are out!' : 'is out!') : `lose${p.seat === me ? '' : 's'} a heart`}</p>
       <div class="countdown"><i></i></div>
       <p class="modal-sub small">Next round starting…</p>`, true);
@@ -535,8 +535,8 @@
     const w = g.pl[g.winner];
     sfx.win(); keepAwake(false);
     showModal(key, `
-      <div class="modal-emoji">🏆</div>
-      <h2>${w ? (g.winner === me ? 'You win!' : `${esc(w.name)} wins!`) : 'Game over'}</h2>
+      <div class="modal-emoji">🏴‍☠️</div>
+      <h2>${w ? (g.winner === me ? 'Last marauder standing!' : `${esc(w.name)} wins the loot!`) : 'Game over'}</h2>
       <p class="modal-sub">Survived ${g.round} round${g.round === 1 ? '' : 's'}.</p>
       ${isHost() ? '<button class="big" id="again">Play again</button><button class="ghost" id="to-lobby">Back to lobby</button>' : '<p class="modal-sub">Waiting for the host…</p>'}
       <button class="ghost" id="over-leave">Leave room</button>`);
@@ -597,7 +597,7 @@
   $$('.leave').forEach((b) => b.addEventListener('click', () => {
     const playing = ST.g && ST.g.phase !== 'lobby' && ST.g.phase !== 'over';
     if (!playing) { leave(); return; }
-    showModal('confirm', `<h2>Leave the game?</h2>${isHost() ? '<p class="modal-sub">You are the host. Leaving ends the game for everyone.</p>' : ''}
+    showModal('confirm', `<h2>Abandon ship?</h2>${isHost() ? '<p class="modal-sub">You are the host. Leaving ends the game for everyone.</p>' : ''}
       <button class="big" id="stay">Keep playing</button><button class="ghost" id="go">Leave</button>`);
     $('#stay').addEventListener('click', () => { hideModal(); draw(); });
     $('#go').addEventListener('click', leave);
@@ -605,7 +605,7 @@
   $('#share').addEventListener('click', async () => {
     const url = location.origin + location.pathname + '#' + ST.code;
     try {
-      if (navigator.share) { await navigator.share({ title: 'Yearbook Puffer', text: `Join my Yearbook Puffer room: ${ST.code}`, url }); return; }
+      if (navigator.share) { await navigator.share({ title: 'Marauder Madness', text: `Join my Marauder Madness room: ${ST.code}`, url }); return; }
     } catch { /* cancelled */ return; }
     try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { toast(url); }
   });
