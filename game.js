@@ -17,6 +17,21 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
 
+  // ───────── characters: unlocked by wins (saved on each phone). Cosmetic only. ─────────
+  const CHARS = [
+    { id: 'deckhand', name: 'Deckhand', icon: '🧽', wins: 0 },
+    { id: 'monkey', name: 'Powder Monkey', icon: '🐒', wins: 5 },
+    { id: 'lookout', name: 'Lookout', icon: '🔭', wins: 10 },
+    { id: 'navigator', name: 'Navigator', icon: '🧭', wins: 20 },
+    { id: 'gunner', name: 'Master Gunner', icon: '💣', wins: 35 },
+    { id: 'mate', name: 'First Mate', icon: '🦜', wins: 50 },
+    { id: 'captain', name: 'Captain', icon: '🏴‍☠️', wins: 75 },
+    { id: 'kraken', name: 'The Kraken', icon: '🐙', wins: 100 },
+  ];
+  const charIdx = (id) => Math.max(0, CHARS.findIndex((c) => c.id === id));
+  const charOf = (id) => CHARS[charIdx(id)];
+  const validChar = (id) => (CHARS.some((c) => c.id === id) ? id : CHARS[0].id);
+
   // ───────── helpers ─────────
   const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -144,7 +159,7 @@
 
   // ───────── state ─────────
   // role: '' (no room), 'host' or 'guest'.  g: the shared game (host's copy is the truth).  h: host-only secrets.
-  const ST = { role: '', code: '', net: null, g: null, h: {}, seat: -1, tok: '', toks: [], name: '', beat: 0, err: '', timer: 0, seen: null, typing: null, typAt: 0 };
+  const ST = { char: null, role: '', code: '', net: null, g: null, h: {}, seat: -1, tok: '', toks: [], name: '', beat: 0, err: '', timer: 0, seen: null, typing: null, typAt: 0 };
   const isHost = () => ST.role === 'host';
   const mySeat = () => (isHost() ? 0 : ST.seat);
 
@@ -166,7 +181,7 @@
     startTimer();
   }
   function closeNet() { if (ST.net) ST.net.end(); ST.net = null; }
-  const hello = () => send({ t: 'hello', name: ST.name, tok: ST.tok, v: ST.g ? ST.g.v : 0 });
+  const hello = () => send({ t: 'hello', name: ST.name, tok: ST.tok, char: ST.char, v: ST.g ? ST.g.v : 0 });
 
   function onMsg(m) {
     if (m.t === 'typ') { ST.typing = { seat: m.seat, x: String(m.x || '').slice(0, 40), k: m.k }; drawStatus(); return; }
@@ -177,7 +192,7 @@
         if (i < 0 && g.phase === 'lobby' && g.pl.length < MAXP) {
           let nm = String(m.name || 'Player').trim().slice(0, 16) || 'Player';
           if (g.pl.some((p) => p.name.toLowerCase() === nm.toLowerCase())) nm = nm.slice(0, 14) + ' 2';
-          ST.toks.push(m.tok); g.pl.push({ name: nm, hue: hueFor(g.pl.length) }); g.v++; i = g.pl.length - 1;
+          ST.toks.push(m.tok); g.pl.push({ name: nm, hue: hueFor(g.pl.length), char: validChar(m.char), ready: !!m.char }); g.v++; i = g.pl.length - 1;
           sfx.join();
           send({ t: 'seat', tok: m.tok, seat: i }); commit(); return;
         }
@@ -187,6 +202,7 @@
         const i = ST.toks.indexOf(m.tok); if (i < 0) return;
         if (m.a.a === 'answer') { const err = hostAnswer(i, String(m.a.text || '').slice(0, 40)); if (err) send({ t: 'err', tok: m.tok, m: err }); }
         else if (m.a.a === 'leave' && g.phase === 'lobby' && i > 0) drop(i);
+        else if (m.a.a === 'char') setChar(i, m.a.c);
       }
     } else if (ST.role === 'guest') {
       if (m.t === 'state' && m.g) {
@@ -206,7 +222,7 @@
   function newGame(name) {
     return {
       v: 1, ep: Date.now() % 1e9, phase: 'lobby',
-      pl: [{ name, hue: hueFor(0) }],
+      pl: [{ name, hue: hueFor(0), char: validChar(ST.char), ready: true }], game: 0,
       opts: { lives: ls.get('yp-lives') || 2, fuse: ls.get('yp-fuse') || 'normal' },
       turn: 0, round: 0, cat: null, used: [], heat: 0, pop: null, bonus: null, miss: null, winner: -1, cleared: 0,
     };
@@ -242,6 +258,8 @@
     const g = ST.g;
     if (g.pl.length < 2) { toast('You need at least 2 players.'); return; }
     if (!categories.length) { toast('No names in data.js.'); return; }
+    if (g.pl.some((p) => !p.ready)) { toast('Everyone has to pick a marauder first.'); return; }
+    g.game = (g.game || 0) + 1;
     g.pl.forEach((p) => { p.lives = g.opts.lives; p.bar = 0; p.out = false; });
     g.round = 0; g.winner = -1; g.turn = Math.floor(Math.random() * g.pl.length);
     ST.h = { queue: [] };
@@ -293,7 +311,7 @@
       if (heat !== g.heat) { g.heat = heat; g.v++; commit(); }
     } else if (g.phase === 'pop' && now >= (h.resume || 0)) {
       const left = alive(g);
-      if (left.length <= 1) { g.phase = 'over'; g.winner = left.length ? g.pl.indexOf(left[0]) : -1; g.v++; commit(); return; }
+      if (left.length <= 1) { g.pl.forEach((p) => { p.ready = false; }); g.phase = 'over'; g.winner = left.length ? g.pl.indexOf(left[0]) : -1; g.v++; commit(); return; }
       if (g.pl[g.turn].out) g.turn = nextAlive(g, g.turn);
       newRound(now); commit();
     }
@@ -321,6 +339,28 @@
     g.v++;
     ST.toks.forEach((t, k) => { if (k > 0) send({ t: 'seat', tok: t, seat: k }); });
     commit();
+  }
+  function setChar(i, c) {
+    const g = ST.g; if (!g || !g.pl[i] || g.phase !== 'lobby') return;
+    g.pl[i].char = validChar(c); g.pl[i].ready = true; g.v++; commit();
+  }
+  function pickChar(id) {
+    ST.char = validChar(id); ls.set('yp-char', ST.char);
+    if (ST.g && ST.g.phase === 'lobby') { if (isHost()) setChar(0, ST.char); else send({ t: 'act', tok: ST.tok, a: { a: 'char', c: ST.char } }); }
+    draw();
+  }
+  const wins = () => Number(ls.get('yp-wins')) || 0;
+  function charGrid(box, sel) {
+    const w = wins();
+    box.innerHTML = CHARS.map((c, i) => {
+      const locked = w < c.wins;
+      return `<button type="button" class="char${c.id === sel ? ' on' : ''}${locked ? ' locked' : ''}" data-c="${c.id}"${locked ? ' disabled' : ''}>
+        <span class="char-av fr${i}"><i>${locked ? '🔒' : c.icon}</i></span><b>${c.name}</b><small>${locked ? `${c.wins} wins` : c.id === sel ? 'Picked' : ''}</small></button>`;
+    }).join('');
+  }
+  function winsLine() {
+    const w = wins(), next = CHARS.find((c) => c.wins > w);
+    return `🏆 ${w} win${w === 1 ? '' : 's'}${next ? ` · next unlock at ${next.wins}` : ' · all unlocked!'}`;
   }
   function act(a) {
     if (isHost()) { if (a.a === 'answer') { const err = hostAnswer(0, a.text); if (err) toast(err); } }
@@ -384,6 +424,7 @@
   }
 
   function drawHome() {
+    charGrid($('#char-grid'), ST.char); $('#wins-label').textContent = winsLine();
     el.homeNet.innerHTML = ST.role ? netLine() : '';
     const savedHost = ls.get('yp-host'), savedGuest = ls.get('yp-guest');
     const fresh = (s) => s && Date.now() - (s.at || 0) < 3 * 3600 * 1000;
@@ -393,21 +434,25 @@
   }
 
   function drawLobby(g) {
+    const meP = g.pl[mySeat()], needPick = !!meP && !meP.ready;
+    $('#lobby-pick').classList.toggle('hidden', !needPick);
+    if (needPick) { charGrid($('#lobby-grid'), null); $('#lobby-wins').textContent = winsLine(); }
     el.lobbyCode.textContent = ST.code;
     el.lobbyNet.innerHTML = netLine();
     el.lobbyCount.textContent = `Players ${g.pl.length} of ${MAXP}`;
     el.lobbyPlayers.innerHTML = g.pl.map((p, i) => `
       <li style="--h:${p.hue}">
-        <span class="av-sm">${esc(p.name.slice(0, 1).toUpperCase())}</span>
-        <b>${esc(p.name)}</b>${i === 0 ? '<small>HOST</small>' : ''}${i === mySeat() ? '<small class="you">YOU</small>' : ''}
+        <span class="av-sm fr${charIdx(p.char)}">${charOf(p.char).icon}</span>
+        <b>${esc(p.name)}</b>${p.ready ? '' : '<small class="picking">PICKING…</small>'}${i === 0 ? '<small>HOST</small>' : ''}${i === mySeat() ? '<small class="you">YOU</small>' : ''}
         ${isHost() && i > 0 ? `<button class="remove" data-kick="${i}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}
       </li>`).join('');
     el.lobbySettings.classList.toggle('hidden', !isHost());
     el.lives.value = String(g.opts.lives); el.fuse.value = g.opts.fuse; if (el.lives._sync) { el.lives._sync(); el.fuse._sync(); }
     el.lobbyOpts.textContent = isHost() ? '' : `${g.opts.lives} heart${g.opts.lives === 1 ? '' : 's'} each · ${g.opts.fuse} fuse`;
     el.start.classList.toggle('hidden', !isHost());
-    el.start.disabled = g.pl.length < 2;
-    el.start.textContent = g.pl.length < 2 ? 'Waiting for players…' : `Start game (${g.pl.length} players)`;
+    const notReady = g.pl.filter((p) => !p.ready).length;
+    el.start.disabled = g.pl.length < 2 || notReady > 0;
+    el.start.textContent = g.pl.length < 2 ? 'Waiting for players…' : notReady ? `Waiting for ${notReady} to pick a marauder…` : `Start game (${g.pl.length} players)`;
     el.lobbyWait.classList.toggle('hidden', isHost());
     el.lobbyWait.textContent = mySeat() < 0 ? 'The room is full or a game is on. You can watch.' : 'Waiting for the host to start…';
   }
@@ -478,7 +523,7 @@
       const { x, y } = seatPos(i, n, me);
       const hot = (g.phase === 'play' || g.phase === 'pop') && i === g.turn;
       return `<div class="seat${hot ? ' hot' : ''}${p.out ? ' out' : ''}${i === me ? ' me' : ''}" style="left:${50 + x * 39}%;top:${50 + y * 37}%;--h:${p.hue};--bar:${Math.min(100, ((p.bar || 0) / BAR_MAX) * 100)}%">
-        <div class="av"><span>${p.out ? '💀' : esc(p.name.slice(0, 1).toUpperCase())}</span></div>
+        <div class="av"><span class="fr${charIdx(p.char)}">${p.out ? '💀' : charOf(p.char).icon}</span></div>
         <div class="sname">${i === me ? 'You' : esc(p.name)}</div>
         <div class="shearts">${p.out ? 'out' : hearts(p.lives)}</div>
       </div>`;
@@ -544,14 +589,24 @@
     if (el.modal.dataset.kind === key) return;
     const w = g.pl[g.winner];
     sfx.win(); keepAwake(false);
+    let unlock = '';
+    if (g.winner === me && me >= 0) {
+      const gameKey = `${ST.code}:${g.ep}:${g.game}`, counted = ls.get('yp-counted') || [];
+      if (!counted.includes(gameKey)) {
+        const before = wins(), after = before + 1;
+        ls.set('yp-wins', after); ls.set('yp-counted', counted.concat(gameKey).slice(-30));
+        const c = CHARS.find((x) => x.wins === after);
+        if (c) unlock = `<div class="unlock"><span class="char-av fr${charIdx(c.id)}"><i>${c.icon}</i></span><div><b>Unlocked: ${c.name}!</b><small>${after} wins</small></div></div>`;
+      }
+    }
     showModal(key, `
       <div class="modal-emoji">🏴‍☠️</div>
       <h2>${w ? (g.winner === me ? 'Last marauder standing!' : `${esc(w.name)} wins the loot!`) : 'Game over'}</h2>
-      <p class="modal-sub">Survived ${g.round} round${g.round === 1 ? '' : 's'}.</p>
-      ${isHost() ? '<button class="big" id="again">Play again</button><button class="ghost" id="to-lobby">Back to lobby</button>' : '<p class="modal-sub">Waiting for the host…</p>'}
+      <p class="modal-sub">Survived ${g.round} round${g.round === 1 ? '' : 's'} · ${winsLine()}</p>
+      ${unlock}
+      ${isHost() ? '<button class="big" id="to-lobby">Next game: pick marauders</button>' : '<p class="modal-sub">Waiting for the host…</p>'}
       <button class="ghost" id="over-leave">Leave room</button>`);
-    const again = $('#again'), lobby = $('#to-lobby');
-    if (again) again.addEventListener('click', () => { hideModal(); startGame(); });
+    const lobby = $('#to-lobby');
     if (lobby) lobby.addEventListener('click', () => { const gg = ST.g; gg.phase = 'lobby'; gg.pl.forEach((p) => { p.out = false; }); gg.v++; hideModal(); commit(); });
     $('#over-leave').addEventListener('click', leave);
   }
@@ -584,13 +639,17 @@
 
   // ───────── controls ─────────
   el.name.value = ls.get('yp-name') || '';
+  const needChar = () => { if (ST.char) return false; toast('Pick your marauder first.'); $('#char-grid').scrollIntoView({ behavior: 'smooth', block: 'center' }); return true; };
+  $('#char-grid').addEventListener('click', (e) => { const b = e.target.closest('.char:not(.locked)'); if (b) pickChar(b.dataset.c); });
+  $('#lobby-grid').addEventListener('click', (e) => { const b = e.target.closest('.char:not(.locked)'); if (b) pickChar(b.dataset.c); });
   $('#host').addEventListener('click', () => {
+    if (needChar()) return;
     const n = el.name.value.trim();
     if (!n) { toast('Type your name first.'); el.name.focus(); return; }
     ls.set('yp-name', n.slice(0, 16)); ST.name = n.slice(0, 16);
     ctx(); hostNew();
   });
-  $('#join-form').addEventListener('submit', (e) => { e.preventDefault(); join(el.code.value); });
+  $('#join-form').addEventListener('submit', (e) => { e.preventDefault(); if (!needChar()) join(el.code.value); });
   el.code.addEventListener('input', () => { el.code.value = el.code.value.toUpperCase().replace(/[^A-Z]/g, ''); });
   el.rejoin.addEventListener('click', () => {
     if (el.rejoin.dataset.kind === 'host') {
@@ -685,7 +744,7 @@
   const linkCode = (location.hash || '').replace('#', '').toUpperCase();
   if (/^[A-Z]{4}$/.test(linkCode)) {
     el.code.value = linkCode;
-    if (el.name.value.trim()) join(linkCode); else { el.name.focus(); toast(`Type your name, then tap Join for room ${linkCode}`); }
+    if (el.name.value.trim() && ST.char) join(linkCode); else if (!ST.char) toast(`Pick your marauder, then tap Join for room ${linkCode}`); else { el.name.focus(); toast(`Type your name, then tap Join for room ${linkCode}`); }
   }
 
   renderMute();

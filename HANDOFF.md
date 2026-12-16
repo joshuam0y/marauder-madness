@@ -36,6 +36,12 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 - `g.v` is the state version and `g.ep` the epoch. The host saves to localStorage (`yp-host`) so it can reopen a room after a refresh. Guests save `yp-guest` for rejoining.
 - Events like correct answers, misses, and pops are counters (`g.bonus.n`, `g.miss.n`, `g.pop.n`). Each phone plays its effects when a counter goes up.
 
+## Characters
+
+- Everyone must pick a marauder on the home screen before hosting or joining, and again in the lobby before every game. The host can't start until everyone has picked.
+- Characters unlock by wins, which are saved on each phone in localStorage (`yp-wins`). Deckhand 🧽 0, Powder Monkey 🐒 5, Lookout 🔭 10, Navigator 🧭 20, Master Gunner 💣 35, First Mate 🦜 50, Captain 🏴‍☠️ 75, The Kraken 🐙 100. They're defined in `CHARS` in `game.js`.
+- Characters are cosmetic only. Higher ranks get fancier avatar frames (`.fr0` to `.fr7` in `style.css`). There are no accounts, so wins live on each device.
+
 ## data.js format
 
 Josh and 2 friends each rank every person **0–5 (5 = rarest)**:

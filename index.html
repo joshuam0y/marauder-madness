@@ -37,6 +37,8 @@
         <label class="field"><span>Your name</span>
           <input id="name" maxlength="16" autocomplete="off" placeholder="Name" autocapitalize="words" enterkeyhint="done">
         </label>
+        <div class="pick-head"><span>Choose your marauder</span><small id="wins-label"></small></div>
+        <div id="char-grid" class="char-grid"></div>
         <button id="host" class="big">Host a room</button>
         <div class="or"><span>or join with a code</span></div>
         <form id="join-form" class="row-form" autocomplete="off">
@@ -56,6 +58,7 @@
           <li>If it pops in your hands, you lose a heart. Everyone starts with 2.</li>
           <li><strong>The rarer the person, the more your bar fills.</strong> How rare each person is stays secret. A full bar earns a heart.</li>
           <li>No repeats in a round. Last one standing wins.</li>
+          <li>Wins unlock new marauders: 5, 10, 20, 35, 50, 75 and 100 wins. Everyone picks before every game.</li>
         </ul>
       </details>
       <p class="hint center" id="data-info"></p>
@@ -74,6 +77,10 @@
       </div>
       <p class="net-line" id="lobby-net"></p>
 
+      <div class="card pick-card hidden" id="lobby-pick">
+        <div class="pick-head"><span>Pick your marauder for this game</span><small id="lobby-wins"></small></div>
+        <div id="lobby-grid" class="char-grid"></div>
+      </div>
       <div class="card">
         <h2 id="lobby-count">Players</h2>
         <ul id="lobby-players" class="lobby-players"></ul>
