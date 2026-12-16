@@ -519,13 +519,13 @@
 
   function drawSeats(g, me) {
     const n = g.pl.length;
+    el.seats.style.setProperty('--sz', n <= 6 ? 1 : n <= 8 ? 0.88 : 0.78);
     el.seats.innerHTML = g.pl.map((p, i) => {
       const { x, y } = seatPos(i, n, me);
       const hot = (g.phase === 'play' || g.phase === 'pop') && i === g.turn;
       return `<div class="seat${hot ? ' hot' : ''}${p.out ? ' out' : ''}${i === me ? ' me' : ''}" style="left:${50 + x * 39}%;top:${50 + y * 37}%;--h:${p.hue};--bar:${Math.min(100, ((p.bar || 0) / BAR_MAX) * 100)}%">
-        <div class="av"><span class="fr${charIdx(p.char)}">${p.out ? '💀' : charOf(p.char).icon}</span></div>
+        <div class="av"><span class="fr${charIdx(p.char)}">${p.out ? '💀' : charOf(p.char).icon}</span>${p.out ? '' : `<em class="hb">❤${p.lives}</em>`}</div>
         <div class="sname">${i === me ? 'You' : esc(p.name)}</div>
-        <div class="shearts">${p.out ? 'out' : hearts(p.lives)}</div>
       </div>`;
     }).join('');
     // the puffer drifts toward whoever holds it
@@ -749,4 +749,5 @@
 
   renderMute();
   draw();
+  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw }; // layout testing only
 })();

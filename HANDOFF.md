@@ -107,3 +107,6 @@ Ideas if wanted:
 - Don't add autocomplete for names.
 - Don't remove `relay.js` encryption, and keep the room protocol compatible.
 - Test on a phone-sized viewport (about 390×844).
+
+## Layout testing
+Open the page with `?debug` to get `window.__mm = { ST, draw }`. You can then inject a fake game state, for example 10 players with long names, and check for overlaps without needing real phones.

@@ -187,25 +187,27 @@ select option { color: #000; }
 #left-count { color: var(--muted); font-size: 0.8rem; }
 
 #arena {
-  position: relative; width: min(100%, 50dvh, 420px); aspect-ratio: 1; margin: 4px auto 10px;
+  position: relative; width: min(100%, 54dvh, 420px); aspect-ratio: 1; margin: 4px auto 10px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(92, 184, 255, 0.14) 0 38%, rgba(92, 184, 255, 0.05) 39% 58%, transparent 59%);
 }
 #arena.mine { background: radial-gradient(circle, rgba(255, 210, 63, 0.18) 0 38%, rgba(255, 210, 63, 0.06) 39% 58%, transparent 59%); }
 #seats { position: absolute; inset: 0; }
-.seat { position: absolute; width: 74px; margin-left: -37px; margin-top: -30px; text-align: center; transition: left 0.4s, top 0.4s; }
+#seats { --sz: 1; }
+.seat { position: absolute; width: calc(76px * var(--sz)); margin-left: calc(-38px * var(--sz)); margin-top: calc(-27px * var(--sz)); text-align: center; transition: left 0.4s, top 0.4s; }
 .av {
-  width: 46px; height: 46px; margin: 0 auto; border-radius: 50%; padding: 4px;
+  position: relative; width: calc(48px * var(--sz)); height: calc(48px * var(--sz)); margin: 0 auto; border-radius: 50%; padding: 4px;
   background: conic-gradient(var(--good) var(--bar), rgba(0, 0, 0, 0.35) 0);
   transition: transform 0.25s;
 }
-.av span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; font-size: 1.3rem; color: #fff; }
-.sname { font-size: 0.78rem; font-weight: 700; line-height: 1.1; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; font-size: calc(1.3rem * var(--sz)); color: #fff; }
+.hb { position: absolute; right: -8px; bottom: -4px; padding: 0 5px; border-radius: 999px; background: #0b2238; border: 1.5px solid var(--bad); color: #fff; font-style: normal; font-weight: 800; font-size: 0.68rem; line-height: 1.35; white-space: nowrap; }
+.sname { font-size: calc(0.8rem * var(--sz)); font-weight: 700; line-height: 1.1; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shearts { font-size: 0.7rem; line-height: 1.2; min-height: 0.9rem; color: var(--muted); letter-spacing: 1px; }
 .seat.me .sname { color: var(--accent); }
-.seat.hot .av { transform: scale(1.18); box-shadow: 0 0 0 3px hsl(var(--h) 90% 70%), 0 0 22px hsl(var(--h) 90% 60%); animation: hot 0.6s ease-in-out infinite alternate; }
+.seat.hot .av { transform: scale(1.06); box-shadow: 0 0 0 3px hsl(var(--h) 90% 70%), 0 0 22px hsl(var(--h) 90% 60%); animation: hot 0.6s ease-in-out infinite alternate; }
 .seat.out { opacity: 0.35; filter: grayscale(1); }
-@keyframes hot { to { transform: scale(1.26); } }
+@keyframes hot { to { transform: scale(1.12); } }
 
 #puffer-wrap { --p: 0; position: absolute; left: 50%; top: 50%; width: 40%; aspect-ratio: 1; margin: -20% 0 0 -20%; }
 #puffer-move { width: 100%; height: 100%; transition: transform 0.45s cubic-bezier(.3, 1.4, .5, 1); position: relative; }
@@ -315,7 +317,7 @@ select option { color: #000; }
 @keyframes drain { from { width: 100%; } to { width: 0; } }
 
 @media (max-height: 640px) {
-  #arena { width: min(100%, 42dvh); }
+  #arena { width: min(100%, 50dvh); }
   .logo { margin-top: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
