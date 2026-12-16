@@ -6,7 +6,7 @@
 // Rank every person 0-5 (5 = rarest):
 //   0 Plankton · 1 Too Clever · 2 Schooler · 3 Rare · 4 Deep Cut · 5 One in a Krillion
 // Give one number, or one per ranker and they get averaged: "Name": [3, 4, 2]
-// Points per level: 10/20/30/40/50/60; 600 points = +1 heart (max 5). Set in game.js (FILL, BAR_MAX).
+// Points per level (Krillion's): 10/15/30/60/85/100; 600 points = +1 heart (max 5). Set in game.js (FILL, BAR_MAX).
 // ─────────────────────────────────────────────────────────────
 window.YEARBOOK = {
   sample: true, // flip to false once real names are in

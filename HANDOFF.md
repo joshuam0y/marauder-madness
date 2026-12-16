@@ -43,18 +43,15 @@ Josh and 2 friends each rank every person **0–5 (5 = rarest)**:
 | Rank | Name | Points |
 |---|---|---|
 | 0 | Plankton | 10 |
-| 1 | Too Clever | 20 |
+| 1 | Too Clever | 15 |
 | 2 | Schooler | 30 |
-| 3 | Rare | 40 |
-| 4 | Deep Cut | 50 |
-| 5 | One in a Krillion | 60 |
+| 3 | Rare | 60 |
+| 4 | Deep Cut | 85 |
+| 5 | One in a Krillion | 100 |
 
-**600 points = +1 heart, with a cap of 5 hearts.** Everyone starts with 2. These are `FILL`, `BAR_MAX`, and `HEART_CAP` in `game.js`.
+The tier points are Krillion's own (Josh sent the table on 2026-12-16).
 
-Josh wants this to match Krillion. Krillion doesn't publish its numbers. The sources (checked 2026-12-16):
-- krillion.mom/guides/daily-scoring/ tallies solo games with Plankton = 10 and Schooler = 30. The other tiers are extrapolated at +10 per level.
-- krillion.mom/guides/rare-answers-hearts/ shows a Puffer Party room with "Points / Heart 600, Heart Cap 5". The cap of 5 also appears on pufferparty.wiki.
-- krillion.io/faq only describes rarity in general terms (familiarity data, or an LLM plus a manual check).
+**600 points = +1 heart, with a cap of 5 hearts.** Everyone starts with 2. These are `FILL`, `BAR_MAX`, and `HEART_CAP` in `game.js`. The 600 and the cap come from fan sources (krillion.mom/guides/rare-answers-hearts/ and pufferparty.wiki), not an official rule.
 
 An averaged rank like 3.33 scores in between levels.
 

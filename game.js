@@ -76,7 +76,7 @@
     return { label: 'Legendary', cls: 't-legend' };
   }
   // points per rarity level 0-5 (Plankton … One in a Krillion). EDIT HERE to change the scaling.
-  const FILL = [10, 20, 30, 40, 50, 60];
+  const FILL = [10, 15, 30, 60, 85, 100]; // Krillion's official tier points
   const fillFor = (r) => { const x = Math.max(0, Math.min(1, r)) * (FILL.length - 1), i = Math.min(Math.floor(x), FILL.length - 2); return Math.round(FILL[i] + (FILL[i + 1] - FILL[i]) * (x - i)); };
 
   function findMatch(input, pool) {
