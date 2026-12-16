@@ -60,7 +60,7 @@ Josh will provide the full yearbook name list. Josh and 2 friends will each rank
 3. Write it into `data.js` sorted from most known to least known (or with explicit `rarity` values), and set `sample: false`.
 4. Commit and push to `main`. GitHub Pages redeploys in about a minute.
 
-**Privacy:** the repo is public, so the names will be public. Ask Josh whether to use full names or first name plus last initial.
+**Names:** use full names. Josh decided this on 2026-12-16, knowing the repo is public.
 
 ## Status
 
