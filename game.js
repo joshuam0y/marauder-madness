@@ -43,7 +43,7 @@
   // one pool: everyone in the yearbook, ordered most well-known → rarest
   const PROMPT = 'Name someone in the yearbook';
   // rarity tiers, most common → rarest (never shown to players)
-  const TIERS = ['Plankton', 'Too Slever', 'Schooler', 'Rare', 'Deep Cut'];
+  const TIERS = ['Plankton', 'Too Clever', 'Schooler', 'Rare', 'Deep Cut'];
   const tierRarity = (t) => { const i = TIERS.findIndex((x) => norm(x) === norm(t)); return i < 0 ? null : i / (TIERS.length - 1); };
   const people = (() => {
     let list = DATA.people || [];
@@ -393,7 +393,7 @@
         ${isHost() && i > 0 ? `<button class="remove" data-kick="${i}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}
       </li>`).join('');
     el.lobbySettings.classList.toggle('hidden', !isHost());
-    el.lives.value = String(g.opts.lives); el.fuse.value = g.opts.fuse;
+    el.lives.value = String(g.opts.lives); el.fuse.value = g.opts.fuse; if (el.lives._sync) { el.lives._sync(); el.fuse._sync(); }
     el.lobbyOpts.textContent = isHost() ? '' : `${g.opts.lives} heart${g.opts.lives === 1 ? '' : 's'} each · ${g.opts.fuse} fuse`;
     el.start.classList.toggle('hidden', !isHost());
     el.start.disabled = g.pl.length < 2;
@@ -614,6 +614,30 @@
     const i = Number(b.dataset.kick), t = ST.toks[i];
     if (ST.g.phase === 'lobby' && i > 0) { drop(i); send({ t: 'seat', tok: t, seat: -1 }); }
   });
+  // in-page dropdowns instead of the phone/desktop native pickers (the hidden <select> keeps the value)
+  const closeDropdowns = () => $$('.dd.open').forEach((d) => { d.classList.remove('open'); d.querySelector('.dd-menu').classList.add('hidden'); });
+  function fancySelect(sel) {
+    const wrap = document.createElement('div'), btn = document.createElement('button'), menu = document.createElement('div');
+    wrap.className = 'dd'; btn.type = 'button'; btn.className = 'dd-btn'; menu.className = 'dd-menu hidden'; menu.setAttribute('role', 'listbox');
+    sel.classList.add('hidden'); sel.after(wrap); wrap.append(btn, menu);
+    const sync = () => {
+      btn.innerHTML = `<span>${esc(sel.options[sel.selectedIndex].text)}</span><i aria-hidden="true"></i>`;
+      menu.innerHTML = [...sel.options].map((o) => `<button type="button" role="option" class="dd-opt${o.selected ? ' on' : ''}" data-v="${esc(o.value)}">${esc(o.text)}</button>`).join('');
+    };
+    btn.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const opening = !wrap.classList.contains('open'); closeDropdowns();
+      if (opening) { sync(); wrap.classList.add('open'); menu.classList.remove('hidden'); }
+    });
+    menu.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const o = e.target.closest('.dd-opt'); if (!o) return;
+      sel.value = o.dataset.v; sel.dispatchEvent(new Event('change')); sync(); closeDropdowns();
+    });
+    sel._sync = sync; sync();
+  }
+  document.addEventListener('click', closeDropdowns);
+  fancySelect(el.lives); fancySelect(el.fuse);
   el.lives.addEventListener('change', () => { if (!isHost()) return; ST.g.opts.lives = Number(el.lives.value); ls.set('yp-lives', ST.g.opts.lives); ST.g.v++; commit(); });
   el.fuse.addEventListener('change', () => { if (!isHost()) return; ST.g.opts.fuse = el.fuse.value; ls.set('yp-fuse', el.fuse.value); ST.g.v++; commit(); });
   el.start.addEventListener('click', () => { if (isHost()) startGame(); });

@@ -43,7 +43,7 @@ Every person goes in one of 5 secret rarity tiers, ordered most common → rares
 | Tier | Bar fill |
 |---|---|
 | Plankton | +12 |
-| Too Slever | +20 |
+| Too Clever | +20 |
 | Schooler | +29 |
 | Rare | +37 |
 | Deep Cut | +45 |
@@ -53,7 +53,7 @@ window.YEARBOOK = {
   sample: false,
   tiers: {
     "Plankton": ["Name", "Name"],
-    "Too Slever": [...], "Schooler": [...], "Rare": [...], "Deep Cut": [...]
+    "Too Clever": [...], "Schooler": [...], "Rare": [...], "Deep Cut": [...]
   }
 };
 ```
@@ -63,7 +63,7 @@ The tier names are set in `TIERS` in `game.js`. Spelling there must match `data.
 
 Josh will provide the full yearbook name list. Josh and 2 friends will each rank how well-known every person is.
 
-1. Josh and 2 friends each put every person into a tier (Plankton=0, Too Slever=1, Schooler=2, Rare=3, Deep Cut=4). Average the three numbers per person, round to the nearest tier, and flag anyone the three disagree on by 2 or more tiers.
+1. Josh and 2 friends each put every person into a tier (Plankton=0, Too Clever=1, Schooler=2, Rare=3, Deep Cut=4). Average the three numbers per person, round to the nearest tier, and flag anyone the three disagree on by 2 or more tiers.
 2. **Show Josh the combined tiers, including the flagged disagreements, and get approval before committing.**
 3. Write the result into `data.js` under `tiers`, and set `sample: false`.
 4. Commit and push to `main`. GitHub Pages redeploys in about a minute.
