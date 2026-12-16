@@ -81,6 +81,7 @@ Ideas if wanted:
 - Showing a running score or round history at game over
 
 ## Rules for agents working on this
+- **Never show a name's rarity to players.** No tier labels, point values, rarity colors, or lists of rare names. Rarity stays on the host, and only the hearts bar moving shows anything.
 - Keep the current puffer art and visual style. Josh likes it.
 - Don't add autocomplete for names.
 - Don't remove `relay.js` encryption, and keep the room protocol compatible.

@@ -199,7 +199,7 @@ select option { color: #000; }
   animation: float-up 1.5s ease-out forwards; box-shadow: 0 6px 18px rgba(0,0,0,.3);
 }
 .bonus-float span { display: block; font-size: 0.8rem; }
-.bonus-float.t-common { background: var(--common); }
+.bonus-float { background: var(--bad); color: #fff; }
 .bonus-float.t-uncommon { background: var(--uncommon); }
 .bonus-float.t-rare { background: var(--rare); }
 .bonus-float.t-legend { background: var(--legend); }
@@ -229,7 +229,7 @@ select option { color: #000; }
 .t-legend.pill, .chip.t-legend { background: var(--legend); }
 .t-life.pill { background: var(--bad); color: #fff; animation: pop-in 0.4s; }
 #used, .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 8px; }
-.chip { padding: 2px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; color: #08121c; animation: pop-in 0.3s; }
+.chip { background: rgba(255, 255, 255, 0.85); padding: 2px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; color: #08121c; animation: pop-in 0.3s; }
 .chip.more { background: rgba(255, 255, 255, 0.2); color: var(--text); }
 
 /* ───────── modal + toast ───────── */

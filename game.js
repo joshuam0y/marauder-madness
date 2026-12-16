@@ -241,11 +241,11 @@
     if (m && m.ambiguous) return miss('More than one person by that name. Add a last name.');
     if (m) {
       if (h.usedKeys.has(m.key)) return miss(`${m.name} was already said!`);
-      h.usedKeys.add(m.key); g.used.push({ n: m.name, r: Math.round(m.rarity * 100) / 100 });
-      const p = g.pl[seat], t = tier(m.rarity), gain = fillFor(m.rarity);
+      h.usedKeys.add(m.key); g.used.push({ n: m.name });
+      const p = g.pl[seat], gain = fillFor(m.rarity);
       p.bar += gain; let life = false;
       if (p.bar >= BAR_MAX) { p.bar -= BAR_MAX; p.lives++; life = true; }
-      g.bonus = { n: (g.bonus ? g.bonus.n : 0) + 1, seat, name: m.name, label: t.label, cls: t.cls, gain, life, r: m.rarity };
+      g.bonus = { n: (g.bonus ? g.bonus.n : 0) + 1, seat, name: m.name, life };
       g.turn = nextAlive(g, seat);
       const now = Date.now();
       if (h.end - now < FLOOR) h.end = now + FLOOR;
@@ -259,10 +259,9 @@
     const g = ST.g, h = ST.h, victim = g.pl[g.turn];
     victim.lives = Math.max(0, victim.lives - 1);
     if (!victim.lives) victim.out = true;
-    const left = h.cat.answers.filter((a) => !h.usedKeys.has(a.key)).sort((a, b) => b.rarity - a.rarity);
     g.pop = {
       n: (g.pop ? g.pop.n : 0) + 1, at: g.round, seat: g.turn, name: victim.name, lives: victim.lives, out: !!victim.out,
-      cat: g.cat.t, left: left.slice(0, 8).map((a) => ({ n: a.name, r: Math.round(a.rarity * 100) / 100 })), more: 0,
+      cat: g.cat.t,
     };
     g.pops = (g.pops || 0) + 1;
     g.phase = 'pop'; g.heat = 1; h.resume = now + POP_PAUSE;
@@ -417,7 +416,7 @@
 
     drawSeats(g, me);
 
-    el.used.innerHTML = g.used.map((a) => `<span class="chip ${tier(a.r).cls}">${esc(a.n)}</span>`).join('');
+    el.used.innerHTML = g.used.map((a) => `<span class="chip">${esc(a.n)}</span>`).join('');
     el.gameNet.innerHTML = netLine();
 
     // whose turn
@@ -434,9 +433,9 @@
     // events
     if (g.bonus && g.bonus.n > seen.bonus) {
       seen.bonus = g.bonus.n; const b = g.bonus;
-      if (b.life) sfx.life(); else sfx.good(b.r || 0);
+      if (b.life) sfx.life(); else sfx.good(0.5);
       bonusFx(b, b.seat === me);
-      say(`${b.seat === me ? 'You' : esc(g.pl[b.seat].name)}: <b>${esc(b.name)}</b> <span class="pill ${b.cls}">${b.label} +${b.gain}</span>${b.life ? ' <span class="pill t-life">+1 ❤️</span>' : ''}`);
+      say(`${b.seat === me ? 'You' : esc(g.pl[b.seat].name)}: <b>${esc(b.name)}</b> ✓${b.life ? ' <span class="pill t-life">+1 ❤️</span>' : ''}`);
       passFx();
     }
     if (g.miss && g.miss.n > seen.miss) {
@@ -494,13 +493,15 @@
   function shake() { el.form.classList.remove('shake'); void el.form.offsetWidth; el.form.classList.add('shake'); }
   function passFx() { el.wrap.classList.remove('passed'); void el.wrap.offsetWidth; el.wrap.classList.add('passed'); }
   function bonusFx(b, mine) {
+    if (!b.life) return; // rarity stays secret: only an earned heart gets a callout
     $$('.bonus-float').forEach((x) => x.remove());
     const d = document.createElement('div');
-    d.className = `bonus-float ${b.cls}`;
-    d.innerHTML = `<b>${b.label} +${b.gain}</b>${b.life ? '<span>+1 ❤️</span>' : ''}`;
+    d.className = 'bonus-float';
+    d.innerHTML = '<b>+1 ❤️</b>';
     el.arena.appendChild(d); setTimeout(() => d.remove(), 1500);
-    if (mine && b.life) buzz([40, 40, 80]);
+    if (mine) buzz([40, 40, 80]);
   }
+
   function popFx(p, me) {
     el.wrap.classList.add('popped');
     el.burst.innerHTML = Array.from({ length: 22 }, (_, i) => {
@@ -512,13 +513,11 @@
 
   function showPop(p, me) {
     if (el.modal.dataset.kind === 'pop' + p.n) return;
-    const chips = p.left.map((a) => `<span class="chip ${tier(a.r).cls}">${esc(a.n)}</span>`).join('') + (p.more ? `<span class="chip more">+${p.more}</span>` : '');
     const who = p.seat === me ? 'You' : esc(p.name);
     showModal('pop' + p.n, `
       <div class="modal-emoji">💥</div>
       <h2>POP!</h2>
       <p class="modal-big">${who} ${p.out ? (p.seat === me ? 'are out!' : 'is out!') : `lose${p.seat === me ? '' : 's'} a heart`}</p>
-      ${p.left.length ? `<p class="modal-sub">Rarest names nobody said:</p><div class="chips">${chips}</div>` : ''}
       <div class="countdown"><i></i></div>
       <p class="modal-sub small">Next round starting…</p>`, true);
   }
