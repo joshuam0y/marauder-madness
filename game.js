@@ -16,9 +16,9 @@
   // Krillion-style scaling (best available info, see HANDOFF.md): 600 points per heart, max 5 hearts
   const BAR_MAX = 600;
   const HEART_CAP = 5;
-  // Krillion's tier colors (from krillion.io's stylesheet): Plankton, Too Clever, Schooler, Rare, Deep Cut, One in a Krillion
-  const TIER_COLORS = ['#8fa3c4', '#ff9f43', '#4de3ff', '#ff5252', '#9d7bff', '#ffd166'];
-  const tierOf = (r) => Math.max(0, Math.min(5, Math.round(r * 5)));
+  // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
+  const TIER_COLORS = ['#8fa3c4', '#4de3ff', '#ff5252', '#9d7bff', '#ffd166'];
+  const tierOf = (r) => Math.max(0, Math.min(TIER_COLORS.length - 1, Math.round(r * (TIER_COLORS.length - 1))));
   const tc = (t) => TIER_COLORS[t] || TIER_COLORS[0];
 
   // ───────── characters: unlocked by wins (saved on each phone). Cosmetic only. ─────────
@@ -63,19 +63,22 @@
   // ───────── data ─────────
   // one pool: everyone in the yearbook, ordered most well-known → rarest
   const PROMPT = 'Name someone in the yearbook';
-  // rarity tiers, most common → rarest (never shown to players)
-  const TIERS = ['Plankton', 'Too Clever', 'Schooler', 'Rare', 'Deep Cut', 'One in a Krillion'];
+  // rarity tiers, most common → rarest (never shown to players). Rank 1 is Plankton, rank 5 is One in a Krillion.
+  const TIERS = ['Plankton', 'Schooler', 'Rare', 'Deep Cut', 'One in a Krillion'];
   const tierRarity = (t) => { const i = TIERS.findIndex((x) => norm(x) === norm(t)); return i < 0 ? null : i / (TIERS.length - 1); };
+  // 1–5 rankings (5 = rarest), one number or several averaged. 1 → rarity 0, 5 → rarity 100.
+  function rankRarity(v) {
+    const arr = (Array.isArray(v) ? v : [v]).map(Number).filter((x) => !isNaN(x));
+    const avg = arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 1;
+    const clamped = Math.max(1, Math.min(TIERS.length, avg));
+    return ((clamped - 1) / (TIERS.length - 1)) * 100;
+  }
   const people = (() => {
     let list = DATA.people || [];
     // data.js can group names by tier instead: tiers: { "Plankton": [...], "Deep Cut": [...] }
     if (DATA.tiers) list = Object.entries(DATA.tiers).flatMap(([t, names]) => names.map((nm) => ({ name: nm, tier: t })));
-    // or raw 0-5 rankings (5 = rarest), one number or several (averaged): ranks: { "Name": [3, 4, 2] }
-    if (DATA.ranks) list = Object.entries(DATA.ranks).map(([nm, v]) => {
-      const arr = (Array.isArray(v) ? v : [v]).map(Number).filter((x) => !isNaN(x));
-      const avg = arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
-      return { name: nm, rarity: Math.max(0, Math.min(5, avg)) * 20 };
-    });
+    // or raw 1-5 rankings (5 = rarest), one number or several (averaged): ranks: { "Name": [3, 4, 2] }
+    if (DATA.ranks) list = Object.entries(DATA.ranks).map(([nm, v]) => ({ name: nm, rarity: rankRarity(v) }));
     const n = list.length, seen = new Set(), out = [];
     list.forEach((e, i) => {
       const o = typeof e === 'string' ? { name: e } : e;
@@ -94,8 +97,8 @@
     if (r < 0.8) return { label: 'Rare', cls: 't-rare' };
     return { label: 'Legendary', cls: 't-legend' };
   }
-  // points per rarity level 0-5 (Plankton … One in a Krillion). EDIT HERE to change the scaling.
-  const FILL = [10, 15, 30, 60, 85, 100]; // Krillion's official tier points
+  // points per rank 1–5 (Plankton, Schooler, Rare, Deep Cut, One in a Krillion). EDIT HERE to change the scaling.
+  const FILL = [10, 30, 60, 85, 100];
   const fillFor = (r) => { const x = Math.max(0, Math.min(1, r)) * (FILL.length - 1), i = Math.min(Math.floor(x), FILL.length - 2); return Math.round(FILL[i] + (FILL[i + 1] - FILL[i]) * (x - i)); };
 
   function findMatch(input, pool) {
@@ -753,5 +756,5 @@
 
   renderMute();
   draw();
-  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw }; // layout testing only
+  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw, fillFor, tierOf, rankRarity }; // layout and scoring checks only
 })();
