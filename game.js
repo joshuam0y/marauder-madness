@@ -7,7 +7,6 @@
   const $$ = (s) => [...document.querySelectorAll(s)];
   const DATA = window.YEARBOOK || { people: [], categories: {} };
 
-  const APP_VERSION = 'v1.2';
   const NS = 'ybpf';
   const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ';
   const MAXP = 10;
@@ -17,6 +16,10 @@
   // Krillion-style scaling (best available info, see HANDOFF.md): 600 points per heart, max 5 hearts
   const BAR_MAX = 600;
   const HEART_CAP = 5;
+  // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
+  const APP_VERSION = 'v1.2';
+  const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
+  const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
   const TIER_COLORS = ['#8fa3c4', '#4de3ff', '#ff5252', '#9d7bff', '#ffd166'];
   const tierOf = (r) => Math.max(0, Math.min(TIER_COLORS.length - 1, Math.round(r * (TIER_COLORS.length - 1))));
@@ -49,6 +52,8 @@
     get: (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
   };
+  // Same cleanup as the home-screen name: trim, cap at 16, and treat whitespace-only as empty.
+  const cleanName = (raw) => String(raw ?? '').trim().slice(0, 16);
 
   // Optimal string alignment (restricted Damerau-Levenshtein): a transposition of two adjacent letters costs 1.
   function dlev(a, b) {
@@ -118,7 +123,9 @@
     ['charles', ['charlie']],
     ['alexander', ['alex']],
     ['alexandra', ['alex']],
-    ['gabrielle', ['gabby']],
+    ['gabriella', ['gabby', 'gaby', 'gabi', 'gabbi']],
+    ['gabrielle', ['gabby', 'gaby', 'gabi', 'gabbi']],
+    ['gabriela', ['gabby', 'gaby', 'gabi', 'gabbi']],
     ['anthony', ['tony']],
     ['rebecca', ['becca']],
     ['victoria', ['vicky', 'tori', 'vicki']],
@@ -384,7 +391,7 @@
       if (m.t === 'hello' && typeof m.tok === 'string' && m.tok) {
         let i = ST.toks.indexOf(m.tok);
         if (i < 0 && g.phase === 'lobby' && g.pl.length < MAXP) {
-          let nm = String(m.name || 'Player').trim().slice(0, 16) || 'Player';
+          let nm = cleanName(m.name) || 'Player';
           if (g.pl.some((p) => p.name.toLowerCase() === nm.toLowerCase())) nm = nm.slice(0, 14) + ' 2';
           ST.toks.push(m.tok); g.pl.push({ name: nm, hue: hueFor(g.pl.length), char: validChar(m.char), ready: !!m.char }); g.v++; i = g.pl.length - 1;
           sfx.join();
@@ -395,8 +402,9 @@
       } else if (m.t === 'act' && m.a && typeof m.a === 'object') {
         const i = ST.toks.indexOf(m.tok); if (i < 0) return;
         if (m.a.a === 'answer') { const err = hostAnswer(i, String(m.a.text || '').slice(0, 40)); if (err) send({ t: 'err', tok: m.tok, m: err }); }
-        else if (m.a.a === 'leave' && g.phase === 'lobby' && i > 0) drop(i);
+        else if (m.a.a === 'leave' && g.phase === 'lobby' && i !== hostSeatOf(g)) drop(i);
         else if (m.a.a === 'char') setChar(i, m.a.c);
+        else if (m.a.a === 'name') applyRename(i, m.a.n);
       }
     } else if (ST.role === 'guest') {
       if (m.t === 'state' && m.g) {
@@ -457,12 +465,15 @@
     if (g.pl.some((p) => !p.ready)) { toast('Everyone has to pick a marauder first.'); return; }
     g.game = (g.game || 0) + 1;
     g.pl.forEach((p) => { p.lives = g.opts.lives; p.bar = 0; p.out = false; });
-    g.round = 0; g.winner = -1; g.turn = Math.floor(Math.random() * g.pl.length);
-    g.used = []; g.cleared = 0;
-    ST.h = { queue: [], usedKeys: new Set() };
-    // One pool name stays One in a Krillion (r = 1). The rest of the pool play this game as Deep Cut (r = 0.75).
-    ST.h.krillion = rollKrillion();
-    newRound(Date.now());
+    g.round = 0; g.winner = -1; g.pop = null; g.heat = 0; g.cat = null; g.used = []; g.cleared = 0;
+    // There is no solo mode. Every real game (2+ players) spins for the opening seat.
+    // The fuse is not armed here: hostTick calls newRound only after the wheel lands.
+    g.turn = Math.floor(Math.random() * g.pl.length);
+    const sliceDeg = 360 / g.pl.length;
+    g.spin = { n: ((g.spin && g.spin.n) || 0) + 1, seat: g.turn, off: ((Math.random() - 0.5) * 16) / sliceDeg };
+    g.phase = 'spin';
+    ST.h = { queue: [], usedKeys: new Set(), krillion: rollKrillion(), spinUntil: Date.now() + SPIN_MS + SPIN_HOLD };
+    g.v++;
     commit();
   }
   function rollKrillion() {
@@ -511,7 +522,9 @@
   function hostTick() {
     const g = ST.g, h = ST.h; if (!g || !isHost()) return;
     const now = Date.now();
-    if (g.phase === 'play' && h.end) {
+    if (g.phase === 'spin') {
+      if (now >= (h.spinUntil || 0)) { newRound(now); commit(); }
+    } else if (g.phase === 'play' && h.end) {
       if (now >= h.end) { pop(now); return; }
       const heat = Math.floor(Math.max(0, Math.min(1, 1 - (h.end - now) / h.total)) * 20) / 20;
       if (heat !== g.heat) { g.heat = heat; g.v++; commit(); }
@@ -552,7 +565,7 @@
     commit();
   }
   function packHost(h) {
-    return { used: [...(h.usedKeys || [])], krillion: h.krillion || '', total: h.total || 0, end: h.end || 0, resume: h.resume || 0 };
+    return { used: [...(h.usedKeys || [])], krillion: h.krillion || '', total: h.total || 0, end: h.end || 0, resume: h.resume || 0, spinUntil: h.spinUntil || 0 };
   }
   function applyKrillion(key) {
     if (!key) return '';
@@ -568,7 +581,7 @@
     if (ST.g && ST.g.used) ST.g.used.forEach((a) => used.add(norm(a.n)));
     applyKrillion(src.krillion || '');
     const cat = categories[0] || null;
-    return { usedKeys: used, krillion: src.krillion || '', total: src.total || 0, end: src.end || 0, resume: src.resume || 0, cat, queue: [], last: cat };
+    return { usedKeys: used, krillion: src.krillion || '', total: src.total || 0, end: src.end || 0, resume: src.resume || 0, spinUntil: src.spinUntil || 0, cat, queue: [], last: cat };
   }
   function giveHost(i) {
     const g = ST.g;
@@ -595,6 +608,64 @@
     const g = ST.g; if (!g || !g.pl[i] || g.phase !== 'lobby') return;
     g.pl[i].char = validChar(c); g.pl[i].ready = true; g.v++; commit();
   }
+  function rememberName(n) {
+    ST.name = n; ls.set('yp-name', n);
+    if (el.name && document.activeElement !== el.name) el.name.value = n;
+  }
+  // Host-only. Blank names are rejected. A clash gets the same " 2" suffix as a join.
+  // Hearts, turn, and the fuse are left alone.
+  function applyRename(i, raw) {
+    const g = ST.g; if (!g || !g.pl[i]) return '';
+    const base = cleanName(raw);
+    const tell = (msg) => { if (i === 0) toast(msg); else if (ST.toks[i]) send({ t: 'err', tok: ST.toks[i], m: msg }); };
+    if (!base) { tell('Type a name first.'); return ''; }
+    const taken = (name) => g.pl.some((p, k) => k !== i && p.name.toLowerCase() === name.toLowerCase());
+    let nm = base;
+    if (taken(nm)) {
+      nm = nm.slice(0, 14) + ' 2';
+      if (taken(nm)) { tell('That name is taken.'); return ''; }
+      tell(`That name was taken, so you're ${nm}.`);
+    }
+    if (g.pl[i].name === nm) return nm;
+    g.pl[i].name = nm;
+    if (g.pop && g.pop.seat === i) g.pop.name = nm;
+    g.v++; commit();
+    if (i === 0) rememberName(nm);
+    return nm;
+  }
+  function rename(raw) {
+    const n = cleanName(raw);
+    if (!n) { toast('Type a name first.'); return false; }
+    const i = mySeat();
+    if (!ST.g || i < 0) { rememberName(n); if (el.name) el.name.value = n; draw(); return true; }
+    if (isHost()) return !!applyRename(0, n);
+    send({ t: 'act', tok: ST.tok, a: { a: 'name', n } });
+    return true;
+  }
+  function myDisplayName() {
+    const g = ST.g, i = mySeat();
+    if (g && i >= 0 && g.pl[i]) return g.pl[i].name;
+    return ST.name || cleanName(el.name && el.name.value);
+  }
+  function openNameEditor() {
+    const cur = myDisplayName();
+    showModal('name', `
+      <h2>Your name</h2>
+      <p class="modal-sub">Everyone in the room sees this.</p>
+      <form id="name-edit-form" class="name-edit" autocomplete="off">
+        <input id="name-edit" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="done" aria-label="Your name" value="${esc(cur)}">
+        <button class="big" type="submit">Save</button>
+      </form>
+      <button class="ghost" id="name-cancel" type="button">Cancel</button>`);
+    const input = $('#name-edit');
+    input.focus(); input.select();
+    $('#name-edit-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (rename(input.value)) closeNameEditor();
+    });
+    $('#name-cancel').addEventListener('click', closeNameEditor);
+  }
+  function closeNameEditor() { hideModal(); draw(); }
   function pickChar(id) {
     ST.char = validChar(id); ls.set('yp-char', ST.char);
     if (ST.g && ST.g.phase === 'lobby') { if (isHost()) setChar(mySeat(), ST.char); else send({ t: 'act', tok: ST.tok, a: { a: 'char', c: ST.char } }); }
@@ -623,17 +694,18 @@
     const net = ST.net; ST.net = null; setTimeout(() => { if (net) net.end(); }, 400);
     clearInterval(ST.timer);
     Object.assign(ST, { role: '', code: '', g: null, h: {}, seat: -1, err: '', seen: null, typing: null });
+    feed.kind = ''; overSeen = '';
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     keepAwake(false); hideModal(); draw();
   }
   function join(code) {
     const c = String(code || '').toUpperCase().replace(/[^A-Z]/g, '');
     if (c.length !== 4) { toast('Room codes are 4 letters.'); return; }
-    const nm = $('#name').value.trim();
+    const nm = cleanName($('#name').value);
     if (!nm) { toast('Type your name first.'); $('#name').focus(); return; }
-    ls.set('yp-name', nm.slice(0, 16));
+    $('#name').value = nm; rememberName(nm);
     const old = ls.get('yp-guest');
-    ST.name = nm.slice(0, 16); ST.tok = old && old.code === c ? old.tok : newTok();
+    ST.tok = old && old.code === c ? old.tok : newTok();
     ST.g = null; ST.seat = -1; ST.seen = null;
     ctx(); connect('guest', c); draw();
   }
@@ -669,9 +741,24 @@
 
   function draw() {
     const g = ST.g;
+    syncOwnName();
     if (!ST.role || !g) { drawHome(); show('home'); return; }
-    if (g.phase === 'lobby') { drawLobby(g); show('lobby'); hideModal(); return; }
+    if (g.phase === 'lobby') { drawLobby(g); show('lobby'); if (el.modal.dataset.kind !== 'name') hideModal(); return; }
     show('game'); drawGame(g);
+  }
+  function syncOwnName() {
+    const g = ST.g, i = mySeat();
+    if (!g || i < 0 || !g.pl[i]) return;
+    const nm = g.pl[i].name;
+    if (!nm || nm === ST.name) return;
+    rememberName(nm);
+  }
+  function paintNameChip(btn) {
+    if (!btn) return;
+    const n = myDisplayName();
+    const span = btn.querySelector('span');
+    if (span) span.textContent = n || 'Name';
+    btn.title = n ? `Change name (${n})` : 'Change name';
   }
 
   function drawHome() {
@@ -690,12 +777,15 @@
     if (needPick) { charGrid($('#lobby-grid'), null); $('#lobby-wins').textContent = winsLine(); }
     el.lobbyCode.textContent = ST.code;
     el.lobbyNet.innerHTML = netLine();
+    paintNameChip($('#lobby-name'));
     el.lobbyCount.textContent = `Players ${g.pl.length} of ${MAXP}`;
     const hs = hostSeatOf(g);
+    const me = mySeat();
     el.lobbyPlayers.innerHTML = g.pl.map((p, i) => `
       <li style="--h:${p.hue}">
         <span class="av-sm fr${charIdx(p.char)}">${charOf(p.char).icon}</span>
-        <b>${esc(p.name)}</b>${p.ready ? '' : '<small class="picking">PICKING…</small>'}${i === hs ? '<small>HOST</small>' : ''}${i === mySeat() ? '<small class="you">YOU</small>' : ''}
+        ${i === me ? `<button type="button" class="name-hit" data-rename aria-label="Change your name">${esc(p.name)} ✎</button>` : `<b>${esc(p.name)}</b>`}
+        ${p.ready ? '' : '<small class="picking">PICKING…</small>'}${i === hs ? '<small>HOST</small>' : ''}${i === me ? '<small class="you">YOU</small>' : ''}
         ${isHost() && i !== hs ? `<button type="button" class="make-host" data-host="${i}">Make host</button><button type="button" class="remove" data-kick="${i}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}
       </li>`).join('');
     el.lobbySettings.classList.toggle('hidden', !isHost());
@@ -711,12 +801,19 @@
 
   const hearts = (n) => (n > 0 ? '❤️'.repeat(Math.min(n, 5)) + (n > 5 ? `+${n - 5}` : '') : '');
 
+  let feed = { kind: '' };
+  let overSeen = '';
   function drawGame(g) {
     const me = mySeat();
-    const seen = ST.seen || (ST.seen = { pop: g.pop ? g.pop.n : 0, bonus: g.bonus ? g.bonus.n : 0, miss: g.miss ? g.miss.n : 0, turnKey: '', cat: '' });
-    keepAwake(true);
+    const seen = ST.seen || (ST.seen = { pop: g.pop ? g.pop.n : 0, bonus: g.bonus ? g.bonus.n : 0, miss: g.miss ? g.miss.n : 0, turnKey: '', cat: '', game: 0 });
+    keepAwake(g.phase !== 'over');
+    if (seen.game !== g.game) {
+      if (seen.game) { el.answer.value = ''; el.feedback.innerHTML = ''; feed.kind = ''; }
+      seen.game = g.game;
+    }
     el.roomTag.textContent = `Room ${ST.code} · ${alive(g).length} left`;
-    el.round.textContent = `Round ${g.round}`;
+    paintNameChip($('#game-name'));
+    el.round.textContent = g.phase === 'spin' ? 'First turn' : `Round ${g.round}`;
     const catKey = g.round + ':' + (g.cat ? g.cat.t : '');
     if (g.cat) {
       if (seen.cat !== catKey) {
@@ -725,42 +822,83 @@
         seen.cat = catKey;
       }
       el.left.textContent = `${g.used.length} said · no repeats this game`;
+    } else if (g.phase === 'spin') {
+      el.category.textContent = 'Who goes first?';
+      el.left.textContent = '';
     }
 
     drawSeats(g, me);
 
-    el.used.innerHTML = g.used.map((a) => `<span class="chip" style="background:${tc(a.t)}">${esc(a.n)}</span>`).join('');
+    el.used.innerHTML = (g.used || []).map((a) => `<span class="chip" style="background:${tc(a.t)}">${esc(a.n)}</span>`).join('');
     el.gameNet.innerHTML = netLine();
 
-    // whose turn
-    const mine = g.phase === 'play' && g.turn === me;
-    const turnKey = g.round + ':' + g.turn + ':' + g.used.length + ':' + g.cleared;
-    el.form.classList.toggle('hidden', !mine);
+    // Prefire: the box stays editable on other people's turns. The draft is never wiped
+    // when the turn changes. Pass stays disabled until it's actually your turn, and there
+    // is no suggestion list (autocomplete would make the game too easy).
+    const meP = me >= 0 ? g.pl[me] : null;
+    const inHand = !!meP && !meP.out;
+    const playing = g.phase === 'play' || g.phase === 'pop';
+    const mine = g.phase === 'play' && g.turn === me && inHand;
+    el.form.classList.toggle('hidden', !(playing && inHand));
+    el.form.classList.toggle('prefire', playing && inHand && !mine);
+    const passBtn = el.form.querySelector('button');
+    if (passBtn) passBtn.disabled = !mine;
+    el.answer.disabled = false;
+    el.answer.readOnly = false;
+    el.answer.placeholder = mine ? 'Name a classmate…' : 'Prefire ready — waits for your turn';
+    el.answer.enterKeyHint = mine ? 'send' : 'done';
     el.arena.classList.toggle('mine', mine);
+    const turnKey = g.round + ':' + g.turn + ':' + (g.used ? g.used.length : 0) + ':' + g.cleared + ':' + g.phase;
     if (seen.turnKey !== turnKey) {
-      if (mine) { el.answer.value = ''; setTimeout(() => el.answer.focus({ preventScroll: true }), 30); if (seen.turnKey) { sfx.yours(); buzz(60); } }
+      if (mine) {
+        setTimeout(() => { if (el.modal.dataset.kind !== 'name' && g.phase === 'play' && g.turn === mySeat()) el.answer.focus({ preventScroll: true }); }, 40);
+        if (seen.turnKey && el.answer.value) send({ t: 'typ', seat: me, x: el.answer.value.slice(0, 40), k: g.round + ':' + g.turn + ':' + g.used.length });
+        if (seen.turnKey) { sfx.yours(); buzz(60); }
+      }
       seen.turnKey = turnKey; ST.typing = null;
     }
     drawStatus();
 
-    // events
+    // events. The feed is repainted from the seat's current name so a rename updates it.
+    let feedFresh = false;
     if (g.bonus && g.bonus.n > seen.bonus) {
       seen.bonus = g.bonus.n; const b = g.bonus;
       if (b.life) sfx.life(); else sfx.good(0.5);
       bonusFx(b, b.seat === me);
-      say(`${b.seat === me ? 'You' : esc(g.pl[b.seat].name)}: <b class="tname" style="color:${tc(b.t)}">${esc(b.name)}</b> ✓${b.life ? ' <span class="pill t-life">+1 ❤️</span>' : ''}`);
       passFx();
+      feed = { kind: 'bonus' }; feedFresh = true;
     }
     if (g.miss && g.miss.n > seen.miss) {
       seen.miss = g.miss.n; const m = g.miss;
-      if (m.seat === me) { sfx.bad(); shake(); buzz(40); say(`<span class="bad">${esc(m.msg)}</span>`); }
-      else say(`<span class="muted">${esc(g.pl[m.seat].name)} tried "${esc(m.text)}" ✕</span>`);
+      if (m.seat === me) { sfx.bad(); shake(); buzz(40); }
+      feed = { kind: 'miss' }; feedFresh = true;
     }
+    renderFeed(g, me, feedFresh);
     if (g.pop && g.pop.n > seen.pop) { seen.pop = g.pop.n; popFx(g.pop, me); }
 
-    if (g.phase === 'play') { el.wrap.classList.remove('popped'); if (!el.overlay.classList.contains('hidden') && el.modal.dataset.kind !== 'confirm') hideModal(); }
-    if (g.phase === 'pop' && g.pop) showPop(g.pop, me);
-    if (g.phase === 'over') showOver(g, me);
+    const kind = el.modal.dataset.kind || '';
+    const naming = kind === 'name' || kind === 'confirm';
+    if (g.phase === 'play') { el.wrap.classList.remove('popped'); if (!el.overlay.classList.contains('hidden') && !naming) hideModal(); }
+    if (g.phase === 'spin' && !naming) showSpin(g);
+    if (g.phase === 'pop' && g.pop && !naming) showPop(g.pop, me);
+    if (g.phase === 'over' && kind !== 'name') showOver(g, me);
+  }
+  function renderFeed(g, me, fresh) {
+    if (!feed.kind) return;
+    let html = '';
+    if (feed.kind === 'bonus' && g.bonus && g.pl[g.bonus.seat]) {
+      const b = g.bonus;
+      const who = b.seat === me ? 'You' : esc(g.pl[b.seat].name);
+      html = `${who}: <b class="tname" style="color:${tc(b.t)}">${esc(b.name)}</b> ✓${b.life ? ' <span class="pill t-life">+1 ❤️</span>' : ''}`;
+    } else if (feed.kind === 'miss' && g.miss && g.pl[g.miss.seat]) {
+      const m = g.miss;
+      html = m.seat === me
+        ? `<span class="bad">${esc(m.msg)}</span>`
+        : `<span class="muted">${esc(g.pl[m.seat].name)} tried "${esc(m.text)}" ✕</span>`;
+    }
+    if (!html) return;
+    if (fresh) say(html);
+    else if (el.feedback.dataset.src !== html) { el.feedback.dataset.src = html; el.feedback.innerHTML = html; }
   }
 
   function seatPos(i, n, me) {
@@ -776,7 +914,7 @@
       const hot = (g.phase === 'play' || g.phase === 'pop') && i === g.turn;
       return `<div class="seat${hot ? ' hot' : ''}${p.out ? ' out' : ''}${i === me ? ' me' : ''}" style="left:${50 + x * 39}%;top:${50 + y * 37}%;--h:${p.hue};--bar:${Math.min(100, ((p.bar || 0) / BAR_MAX) * 100)}%">
         <div class="av"><span class="fr${charIdx(p.char)}">${p.out ? '💀' : charOf(p.char).icon}</span>${p.out ? '' : `<em class="hb">❤${p.lives}</em>`}</div>
-        <div class="sname">${i === me ? 'You' : esc(p.name)}</div>
+        <div class="sname">${i === me ? `<button type="button" class="name-hit" data-rename aria-label="Change your name">${esc(p.name)}</button>` : esc(p.name)}</div>
       </div>`;
     }).join('');
     // the puffer drifts toward whoever holds it
@@ -789,6 +927,7 @@
     const g = ST.g; if (!g || current !== 'game') return;
     const me = mySeat();
     if (g.phase === 'over') { el.status.innerHTML = ''; return; }
+    if (g.phase === 'spin') { el.status.innerHTML = '<span class="big-status">Spinning for first turn…</span>'; return; }
     if (g.phase === 'pop') { el.status.innerHTML = '<span class="big-status">💥 KABOOM!</span>'; return; }
     const holder = g.pl[g.turn];
     if (g.turn === me) { el.status.innerHTML = '<span class="big-status you">Your turn! Name someone</span>'; return; }
@@ -800,6 +939,7 @@
   }
 
   function say(html) {
+    el.feedback.dataset.src = html;
     el.feedback.innerHTML = html;
     el.feedback.classList.remove('in'); void el.feedback.offsetWidth; el.feedback.classList.add('in');
   }
@@ -824,10 +964,22 @@
     sfx.pop(); buzz(p.seat === me ? [150, 60, 250] : 80);
   }
 
+  function popLine(p, me) {
+    const g = ST.g;
+    const live = g && g.pl[p.seat] ? g.pl[p.seat].name : p.name;
+    const who = p.seat === me ? 'You' : live;
+    return `${who} ${p.out ? (p.seat === me ? 'are out!' : 'is out!') : `lose${p.seat === me ? '' : 's'} a heart`}`;
+  }
   function showPop(p, me) {
-    if (el.modal.dataset.kind === 'pop' + p.n) return;
-    const who = p.seat === me ? 'You' : esc(p.name);
-    showModal('pop' + p.n, `
+    const kind = 'pop' + p.n;
+    const line = popLine(p, me);
+    if (el.modal.dataset.kind === kind) {
+      const big = el.modal.querySelector('.modal-big');
+      if (big && big.textContent !== line) big.textContent = line;
+      return;
+    }
+    const who = p.seat === me ? 'You' : esc(ST.g && ST.g.pl[p.seat] ? ST.g.pl[p.seat].name : p.name);
+    showModal(kind, `
       <div class="modal-emoji">💥</div>
       <h2>KABOOM!</h2>
       <p class="modal-big">${who} ${p.out ? (p.seat === me ? 'are out!' : 'is out!') : `lose${p.seat === me ? '' : 's'} a heart`}</p>
@@ -835,39 +987,143 @@
       <p class="modal-sub small">Next round starting…</p>`, true);
   }
 
+  function winnerTitle(g, me) {
+    const w = g.winner >= 0 ? g.pl[g.winner] : null;
+    if (!w) return 'Game over';
+    return g.winner === me ? 'Last marauder standing!' : `${w.name} wins the loot!`;
+  }
   function showOver(g, me) {
-    const key = 'over' + g.round + ':' + g.winner;
-    if (el.modal.dataset.kind === key) return;
-    const w = g.pl[g.winner];
-    sfx.win(); keepAwake(false);
+    const key = 'over:' + (g.ep || 0) + ':' + (g.game || 0) + ':' + g.winner;
+    if (el.modal.dataset.kind === 'name') return;
+    const title = winnerTitle(g, me);
+    if (el.modal.dataset.kind === key) {
+      const h = el.modal.querySelector('h2');
+      if (h && h.textContent !== title) h.textContent = title;
+      return;
+    }
+    const first = overSeen !== key;
+    overSeen = key;
+    keepAwake(false);
     let unlock = '';
     if (g.winner === me && me >= 0) {
       const gameKey = `${ST.code}:${g.ep}:${g.game}`, counted = ls.get('yp-counted') || [];
-      if (!counted.includes(gameKey)) {
+      if (first && !counted.includes(gameKey)) {
         const before = wins(), after = before + 1;
         ls.set('yp-wins', after); ls.set('yp-counted', counted.concat(gameKey).slice(-30));
-        const c = CHARS.find((x) => x.wins === after);
-        if (c) unlock = `<div class="unlock"><span class="char-av fr${charIdx(c.id)}"><i>${c.icon}</i></span><div><b>Unlocked: ${c.name}!</b><small>${after} wins</small></div></div>`;
+      }
+      if ((ls.get('yp-counted') || []).includes(gameKey)) {
+        const c = CHARS.find((x) => x.wins === wins());
+        if (c) unlock = `<div class="unlock"><span class="char-av fr${charIdx(c.id)}"><i>${c.icon}</i></span><div><b>Unlocked: ${c.name}!</b><small>${wins()} wins</small></div></div>`;
       }
     }
+    if (first) sfx.win();
+    const w = g.winner >= 0 ? g.pl[g.winner] : null;
     showModal(key, `
       <div class="modal-emoji">🏴‍☠️</div>
-      <h2>${w ? (g.winner === me ? 'Last marauder standing!' : `${esc(w.name)} wins the loot!`) : 'Game over'}</h2>
+      <h2>${w ? esc(title) : 'Game over'}</h2>
       <p class="modal-sub">Survived ${g.round} round${g.round === 1 ? '' : 's'} · ${winsLine()}</p>
       ${unlock}
       ${isHost() ? '<button class="big" id="to-lobby">Next game: pick marauders</button>' : '<p class="modal-sub">Waiting for the host…</p>'}
+      <button class="ghost" id="over-name" type="button">Change name</button>
       <button class="ghost" id="over-leave">Leave room</button>`);
     const lobby = $('#to-lobby');
     if (lobby) lobby.addEventListener('click', () => { const gg = ST.g; gg.phase = 'lobby'; gg.pl.forEach((p) => { p.out = false; }); gg.v++; hideModal(); commit(); });
+    $('#over-name').addEventListener('click', openNameEditor);
     $('#over-leave').addEventListener('click', leave);
   }
 
+  function wheelLabel(name, n) {
+    const max = n <= 2 ? 14 : n <= 4 ? 11 : n <= 6 ? 9 : n <= 8 ? 7 : 6;
+    const s = String(name || '');
+    return s.length > max ? s.slice(0, max - 1) + '…' : s;
+  }
+  function showSpin(g) {
+    const spin = g.spin || { n: 1, seat: g.turn || 0, off: 0 };
+    const key = 'spin' + spin.n;
+    const n = g.pl.length;
+    if (n < 2) return;
+    if (el.modal.dataset.kind === key) {
+      g.pl.forEach((p, i) => {
+        const t = el.modal.querySelector(`[data-label="${i}"]`);
+        if (t) t.textContent = wheelLabel(p.name, n);
+      });
+      const cap = $('#spin-caption');
+      if (cap && el.modal.classList.contains('spin-landed')) {
+        const who = g.pl[spin.seat] ? g.pl[spin.seat].name : '';
+        cap.textContent = `${who} goes first!`;
+      }
+      return;
+    }
+    const seat = Math.max(0, Math.min(n - 1, spin.seat | 0));
+    const slice = 360 / n;
+    const off = Math.max(-0.45, Math.min(0.45, Number(spin.off) || 0));
+    const final = 360 * 5 - (seat + 0.5 + off) * slice;
+    const cx = 100, cy = 100, r = 96;
+    const rest = ((final % 360) + 360) % 360;
+    const paths = g.pl.map((p, i) => {
+      const a0 = (-90 + i * slice) * Math.PI / 180;
+      const a1 = (-90 + (i + 1) * slice) * Math.PI / 180;
+      const large = slice > 180 ? 1 : 0;
+      const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0);
+      const x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
+      const d = `M ${cx} ${cy} L ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+      const fs = n <= 2 ? 13 : n <= 4 ? 11 : n <= 6 ? 9 : n <= 8 ? 8 : 7;
+      const place = (i + 0.5) * slice;
+      let orient = (place + rest) % 360; if (orient < 0) orient += 360;
+      const flip = orient > 90 && orient < 270 ? 180 : 0;
+      return `<path data-seat="${i}" d="${d}" fill="hsl(${p.hue} 70% 46%)" stroke="rgba(4,16,32,.55)" stroke-width="0.8"></path>
+        <g transform="rotate(${place.toFixed(2)} ${cx} ${cy})">
+          <text data-label="${i}" x="${cx}" y="40" text-anchor="middle" fill="#fff" font-size="${fs}" font-weight="700" font-family="Baloo 2, system-ui, sans-serif" transform="rotate(${flip} ${cx} 40)">${esc(wheelLabel(p.name, n))}</text>
+        </g>`;
+    }).join('');
+    if (isHost() && ST.h && !ST.h.spinArmed) {
+      ST.h.spinArmed = true;
+      ST.h.spinUntil = Date.now() + SPIN_MS + SPIN_HOLD;
+    }
+    showModal(key, `
+      <h2>Who goes first?</h2>
+      <div class="wheel-wrap">
+        <div class="wheel-pointer" aria-hidden="true"></div>
+        <svg class="spin-wheel" viewBox="0 0 200 200" role="img" aria-label="Spinning to pick who goes first">
+          <g class="spin-rotor">${paths}
+            <circle cx="100" cy="100" r="18" fill="#0b2238" stroke="#ffd23f" stroke-width="3"></circle>
+          </g>
+        </svg>
+      </div>
+      <p class="modal-sub" id="spin-caption">Spinning…</p>`);
+    el.modal.classList.add('spin');
+    const rotor = el.modal.querySelector('.spin-rotor');
+    if (!rotor) return;
+    rotor.setAttribute('transform', 'rotate(0 100 100)');
+    const t0 = performance.now();
+    const ease = (t) => 1 - Math.pow(1 - t, 4);
+    const step = (now) => {
+      if (el.modal.dataset.kind !== key || !rotor.isConnected) return;
+      const t = Math.min(1, (now - t0) / SPIN_MS);
+      rotor.setAttribute('transform', `rotate(${(final * ease(t)).toFixed(2)} 100 100)`);
+      if (t < 1) requestAnimationFrame(step);
+      else {
+        const path = rotor.querySelector(`[data-seat="${seat}"]`);
+        if (path) path.classList.add('win-slice');
+        const cap = $('#spin-caption');
+        const who = ST.g && ST.g.pl[seat] ? ST.g.pl[seat].name : '';
+        if (cap) cap.textContent = `${who} goes first!`;
+        el.modal.classList.add('spin-landed');
+      }
+    };
+    requestAnimationFrame(step);
+  }
+
   function showModal(kind, html, timed) {
+    el.modal.classList.remove('spin', 'spin-landed');
     el.modal.dataset.kind = kind; el.modal.innerHTML = html;
     el.overlay.classList.remove('hidden');
     if (timed) { const bar = el.modal.querySelector('.countdown i'); if (bar) bar.style.animationDuration = POP_PAUSE - 400 + 'ms'; }
   }
-  function hideModal() { el.overlay.classList.add('hidden'); el.modal.innerHTML = ''; el.modal.dataset.kind = ''; }
+  function hideModal() {
+    el.overlay.classList.add('hidden'); el.modal.innerHTML = ''; el.modal.dataset.kind = '';
+    el.modal.classList.remove('spin', 'spin-landed');
+  }
 
   let toastT = 0;
   function toast(msg) {
@@ -889,15 +1145,36 @@
   requestAnimationFrame(frame);
 
   // ───────── controls ─────────
-  el.name.value = ls.get('yp-name') || '';
+  el.name.value = cleanName(ls.get('yp-name') || '');
+  if (el.name.value) ST.name = el.name.value;
+  const verEl = $('#app-version');
+  if (verEl) verEl.textContent = APP_VERSION;
+  el.name.addEventListener('input', () => {
+    const n = cleanName(el.name.value);
+    if (!n || ST.g) return;
+    rememberName(n);
+  });
+  el.name.addEventListener('blur', () => {
+    const n = cleanName(el.name.value);
+    if (!n) {
+      el.name.value = ST.name || '';
+      if (!ST.name) toast('Type a name first.');
+      return;
+    }
+    el.name.value = n;
+    if (!ST.g) rememberName(n);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && el.modal.dataset.kind === 'name') closeNameEditor();
+  });
   const needChar = () => { if (ST.char) return false; toast('Pick your marauder first.'); $('#char-grid').scrollIntoView({ behavior: 'smooth', block: 'center' }); return true; };
   $('#char-grid').addEventListener('click', (e) => { const b = e.target.closest('.char:not(.locked)'); if (b) pickChar(b.dataset.c); });
   $('#lobby-grid').addEventListener('click', (e) => { const b = e.target.closest('.char:not(.locked)'); if (b) pickChar(b.dataset.c); });
   $('#host').addEventListener('click', () => {
     if (needChar()) return;
-    const n = el.name.value.trim();
+    const n = cleanName(el.name.value);
     if (!n) { toast('Type your name first.'); el.name.focus(); return; }
-    ls.set('yp-name', n.slice(0, 16)); ST.name = n.slice(0, 16);
+    el.name.value = n; rememberName(n);
     ctx(); hostNew();
   });
   $('#join-form').addEventListener('submit', (e) => { e.preventDefault(); if (!needChar()) join(el.code.value); });
@@ -931,7 +1208,11 @@
     } catch { /* cancelled */ return; }
     try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { toast(url); }
   });
+  $('#lobby-name').addEventListener('click', openNameEditor);
+  $('#game-name').addEventListener('click', openNameEditor);
+  el.seats.addEventListener('click', (e) => { if (e.target.closest('[data-rename]')) openNameEditor(); });
   el.lobbyPlayers.addEventListener('click', (e) => {
+    if (e.target.closest('[data-rename]')) { openNameEditor(); return; }
     if (!isHost() || !ST.g) return;
     const hostBtn = e.target.closest('[data-host]');
     if (hostBtn) { giveHost(Number(hostBtn.dataset.host)); return; }
@@ -969,14 +1250,17 @@
 
   el.form.addEventListener('submit', (e) => {
     e.preventDefault();
+    const g = ST.g, seat = mySeat();
+    // Enter before your turn keeps the draft and does not answer (no miss, no penalty).
+    if (!g || g.phase !== 'play' || seat < 0 || g.turn !== seat || (g.pl[seat] && g.pl[seat].out)) return;
     const v = el.answer.value.trim(); if (!v) return;
     el.answer.value = '';
     act({ a: 'answer', text: v });
     el.answer.focus({ preventScroll: true });
   });
   el.answer.addEventListener('input', () => {
-    const g = ST.g; if (!g) return;
-    // let the room watch you type
+    const g = ST.g; if (!g || g.phase !== 'play' || g.turn !== mySeat()) return;
+    // Typing preview only on your own turn, so a prefire stays private.
     const now = Date.now();
     if (now - ST.typAt > 150) { ST.typAt = now; send({ t: 'typ', seat: mySeat(), x: el.answer.value.slice(0, 40), k: g.round + ':' + g.turn + ':' + g.used.length }); }
   });
@@ -1005,5 +1289,5 @@
 
   renderMute();
   draw();
-  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw, fillFor, tierOf, rankRarity, people, findMatch, startGame, APP_VERSION }; // layout and scoring checks only
+  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw, commit, fillFor, tierOf, rankRarity, people, findMatch, startGame, rename, APP_VERSION, SPIN_MS, SPIN_HOLD }; // layout and scoring checks only
 })();

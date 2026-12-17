@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <p id="app-version" class="app-version"></p>
   <div class="sea" aria-hidden="true">
     <div class="rays"></div>
     <div class="bubbles"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
@@ -68,7 +69,10 @@
     <section id="lobby" class="screen">
       <header class="topbar">
         <span class="kicker">Lobby</span>
-        <button class="icon leave" aria-label="Leave room">✕</button>
+        <div class="top-actions">
+          <button type="button" class="name-chip" id="lobby-name" aria-label="Change your name">✎ <span></span></button>
+          <button class="icon leave" aria-label="Leave room">✕</button>
+        </div>
       </header>
       <div class="code-card">
         <span>Room code</span>
@@ -105,6 +109,7 @@
       <header class="topbar">
         <span class="kicker" id="room-tag"></span>
         <div class="top-actions">
+          <button type="button" class="name-chip" id="game-name" aria-label="Change your name">✎ <span></span></button>
           <button id="mute" class="icon" aria-label="Toggle sound">🔊</button>
           <button class="icon leave" aria-label="Leave game">✕</button>
         </div>
