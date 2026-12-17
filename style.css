@@ -502,3 +502,5 @@ select option { color: #000; }
 .descent-diver { animation: ship-rock 0.6s ease-in-out infinite alternate; }
 @keyframes ship-rock { from { rotate: -10deg; } to { rotate: 10deg; } }
 .descent.landed .descent-diver { animation: none; }
+
+.descent-next { width: min(260px, 70vw); margin-top: 4px; animation: descent-in 0.25s ease; }

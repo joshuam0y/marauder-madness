@@ -1707,14 +1707,20 @@
     ensureClock();
     if (celebrate) sfx.win();
   }
-  function scheduleAdvance(ms) {
-    clearTimeout(DIVE.gap);
-    DIVE.gap = setTimeout(() => {
-      if (!inDive) return;
-      hideDescent();
-      if (DIVE.rows.length >= 7) presentSummary(persistDive(true), true);
-      else armPrompt();
-    }, ms || 900);
+  // No auto-advance: after each answer the player taps Next (Josh, 2026-12-17).
+  // The next prompt's timer only starts on that tap.
+  function advanceDive() {
+    if (!inDive || DIVE.phase !== 'gap') return;
+    hideDescent();
+    if (DIVE.rows.length >= 7) presentSummary(persistDive(true), true);
+    else armPrompt();
+  }
+  function showNext() {
+    const btn = $('#descent-next');
+    if (!btn) return;
+    btn.textContent = DIVE.rows.length >= 7 ? 'See results' : 'Next dive';
+    btn.classList.remove('hidden');
+    btn.focus({ preventScroll: true });
   }
   // After a correct answer the diver sinks through the five tier bands and stops at the
   // answer's band. The points appear only when it lands; until then the name's color is the only hint.
@@ -1722,6 +1728,23 @@
     clearTimeout(DIVE.land);
     const box = $('#dive-descent');
     if (box) box.classList.add('hidden');
+    const btn = $('#descent-next');
+    if (btn) btn.classList.add('hidden');
+  }
+  function showMissPanel() {
+    const box = $('#dive-descent');
+    if (!box) return;
+    const nameEl = $('#descent-name');
+    nameEl.className = 'descent-name';
+    nameEl.innerHTML = "<b>Time's up</b>";
+    $$('#dive-descent .band').forEach((b, i) => { b.className = 'band'; b.style.setProperty('--c', TIER_COLORS[i]); });
+    const diver = $('#descent-diver');
+    diver.style.transition = 'none'; diver.style.top = '-8%';
+    const pts = $('#descent-pts');
+    pts.className = 'descent-pts show'; pts.textContent = 'Missed'; pts.style.color = '#8fa3c4';
+    box.classList.remove('gold', 'landed');
+    box.classList.remove('hidden');
+    showNext();
   }
   function runDescent(result, color, onLand) {
     const box = $('#dive-descent');
@@ -1773,7 +1796,7 @@
     persistDive(false);
     pulseDepth('#5c6d82');
     paintDive();
-    scheduleAdvance();
+    showMissPanel();
   }
   function scoreCurrent(result) {
     const dive = DIVE.pack.dives[DIVE.index];
@@ -1791,13 +1814,13 @@
     if (input) input.value = '';
     persistDive(false);
     paintDive();
-    const ms = runDescent(result, color, () => {
+    runDescent(result, color, () => {
       DIVE.shown = DIVE.total;
       pulseDepth(color);
       sfx.good((result.tier - 1) / 4);
       if (result.tier === 5) buzz([40, 40, 120]);
+      showNext();
     });
-    scheduleAdvance(ms + 1300);
   }
   function startDiveTick() {
     stopDiveTick();
@@ -1949,6 +1972,7 @@
   });
   $('#daily').addEventListener('click', openDaily);
   $('#dive-leave').addEventListener('click', closeDive);
+  $('#descent-next').addEventListener('click', advanceDive);
   $('#dive-form').addEventListener('submit', onDiveSubmit);
   $('#dive-input').addEventListener('input', () => {
     if (!DIVE.error) return;
