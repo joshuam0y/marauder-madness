@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=1.9">
+  <link rel="stylesheet" href="style.css?v=2.0">
 </head>
 <body>
   <p id="app-version" class="app-version"></p>
@@ -219,6 +219,16 @@
         </form>
         <p id="dive-error" class="dive-error bad" aria-live="assertive"></p>
         <p id="dive-flash" class="dive-flash" aria-live="polite"></p>
+        <div id="dive-howto" class="descent howto hidden" role="dialog" aria-label="How Daily Dive works">
+          <h3>How Daily Dive works</h3>
+          <ul>
+            <li><b>7 prompts</b>, 20 seconds each. Name a classmate who fits.</li>
+            <li><b>Rarer names dive deeper.</b> Each prompt has one gold name worth 100 m.</li>
+            <li><b>No repeats.</b> Each name only counts once per run, so spend your rare ones wisely.</li>
+            <li><b>One run a day.</b> Everyone gets the same dives, so compare scores.</li>
+          </ul>
+          <button type="button" class="big" id="dive-howto-ok">Got it</button>
+        </div>
         <div id="dive-descent" class="descent hidden" aria-live="polite">
           <p class="descent-name" id="descent-name"></p>
           <div class="descent-col" aria-hidden="true">
@@ -234,6 +244,7 @@
         <div class="card dive-sum-card">
           <p class="dive-date" id="dive-date"></p>
           <div class="dive-total"><b id="dive-total">0</b><small>total depth</small></div>
+          <p class="dive-best" id="dive-best"></p>
           <div id="dive-rank" class="dive-rank"></div>
           <div id="dive-strip" class="dive-strip" aria-hidden="true"></div>
           <div id="dive-dist" class="dive-dist" aria-label="Answer distribution"></div>
@@ -241,6 +252,7 @@
           <pre id="dive-paste" class="dive-paste" aria-label="Share message"></pre>
           <button type="button" class="big" id="dive-share">Share result</button>
           <p class="hint center" id="dive-next"></p>
+          <div class="dive-past" id="dive-past"></div>
         </div>
       </div>
     </section>
@@ -271,8 +283,8 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="data.js?v=1.9"></script>
-  <script src="relay.js?v=1.9"></script>
-  <script src="game.js?v=1.9"></script>
+  <script src="data.js?v=2.0"></script>
+  <script src="relay.js?v=2.0"></script>
+  <script src="game.js?v=2.0"></script>
 </body>
 </html>

@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v1.9';
+  const APP_VERSION = 'v2.0';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -1629,6 +1629,15 @@
     const elNext = $('#dive-next');
     if (!elNext || DIVE.phase !== 'summary') return;
     const today = localDateKey();
+    if (DIVE.archive) {
+      if (!diveRollover) {
+        diveRollover = true;
+        elNext.innerHTML = `Dive #${diveNumber(DIVE.viewDate)} · ${prettyDate(DIVE.viewDate)} <button type="button" class="pill-btn" id="dive-again">Back to today's dive</button>`;
+        const again = $('#dive-again');
+        if (again) again.addEventListener('click', () => { diveRollover = false; inDive = false; openDaily(); });
+      }
+      return;
+    }
     if (DIVE.viewDate && today !== DIVE.viewDate) {
       if (!diveRollover) {
         diveRollover = true;
@@ -1646,8 +1655,60 @@
     const pad = (n) => String(n).padStart(2, '0');
     elNext.textContent = left <= 0 ? 'A new dive is ready.' : `Next dive in ${h}h ${pad(m)}m ${pad(sec)}s`;
   }
+  function prettyDate(key) {
+    const [y, m, d] = String(key).split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  // Best total a perfect player could get that day. Names can't repeat, so when one person is
+  // gold on two prompts the best is below 700. Small search over each prompt's top 4 answers.
+  const bestCache = new Map();
+  function bestPossible(date) {
+    if (bestCache.has(date)) return bestCache.get(date);
+    const tops = buildDaily(date).dives.map((d) => [...d.tiers.entries()].sort((a, b) => b[1].points - a[1].points).slice(0, 4));
+    let best = 0;
+    const used = new Set();
+    const go = (i, sum) => {
+      if (i === tops.length) { if (sum > best) best = sum; return; }
+      let left = 0;
+      for (let j = i; j < tops.length; j++) left += tops[j].length ? tops[j][0][1].points : 0;
+      if (sum + left <= best) return;
+      let any = false;
+      for (const [k, t] of tops[i]) {
+        if (used.has(k)) continue;
+        any = true; used.add(k); go(i + 1, sum + t.points); used.delete(k);
+      }
+      if (!any) go(i + 1, sum);
+    };
+    go(0, 0);
+    bestCache.set(date, best);
+    return best;
+  }
+  // Past dives: every day from Dive #1 up to yesterday, newest first.
+  function pastDates() {
+    const today = localDateKey();
+    const out = [];
+    for (let d = new Date(2026, 11, 17); localDateKey(d) < today; d.setDate(d.getDate() + 1)) out.push(localDateKey(d));
+    return out.reverse();
+  }
+  function paintPast(rec) {
+    const box = $('#dive-past');
+    if (!box) return;
+    const dates = pastDates().filter((d) => d !== rec.date);
+    if (!dates.length) { box.innerHTML = ''; return; }
+    const all = ls.get(DIVE_KEY) || {};
+    const opts = dates.map((d) => {
+      const r = all[d];
+      const tag = r && r.done ? ` · ✓ ${r.total} m` : r ? ' · in progress' : '';
+      return `<option value="${d}">#${diveNumber(d)} · ${esc(prettyDate(d))}${tag}</option>`;
+    }).join('');
+    box.innerHTML = `<select id="dive-past-sel" aria-label="Play a past dive"><option value="">Play a past dive…</option>${opts}</select>`;
+    $('#dive-past-sel').addEventListener('change', (e) => { const v = e.target.value; if (v) { inDive = false; openDaily(v); } });
+  }
   function paintSummary(rec) {
     const rank = rec.rank || diverRank(rec.total);
+    const bestEl = $('#dive-best');
+    if (bestEl) bestEl.textContent = `Best possible ${DIVE.archive ? 'that day' : 'today'}: ${bestPossible(rec.date)} m`;
+    paintPast(rec);
     const badge = $('#dive-rank');
     $('#dive-date').textContent = rec.date;
     $('#dive-total').textContent = String(rec.total);
@@ -1908,19 +1969,35 @@
     if (fill) fill.style.background = '#4de3ff';
     armPrompt();
   }
-  function openDaily() {
+  function openDaily(date) {
     stopDiveTimers();
     diveRollover = false;
     const today = localDateKey();
-    const saved = loadDive(today);
+    const day = typeof date === 'string' && date < today ? date : today;
+    DIVE.archive = day !== today;
+    const saved = loadDive(day);
     inDive = true;
     show('dive');
     if (saved && saved.done) presentSummary(saved, false);
     else if (saved) resumeDive(saved);
-    else startFresh(today);
+    else if (!ls.get('yp-dive-howto')) showHowto(() => startFresh(day));
+    else startFresh(day);
+  }
+  // First Daily Dive ever: a short how-to card. The first prompt's timer waits for "Got it".
+  function showHowto(then) {
+    const box = $('#dive-howto');
+    if (!box) { then(); return; }
+    $('#dive-count').textContent = 'Dive 1 of 7';
+    $('#dive-prompt').textContent = '';
+    box.classList.remove('hidden');
+    const btn = $('#dive-howto-ok');
+    btn.onclick = () => { ls.set('yp-dive-howto', 1); box.classList.add('hidden'); if (inDive) then(); };
+    btn.focus({ preventScroll: true });
   }
   function closeDive() {
     inDive = false;
+    const howto = $('#dive-howto');
+    if (howto) howto.classList.add('hidden');
     stopDiveTimers();
     DIVE.phase = 'idle';
     const input = $('#dive-input');
@@ -2135,6 +2212,6 @@
 
   renderMute();
   draw();
-  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw, commit, fillFor, tierOf, rankRarity, people, findMatch, startGame, rename, APP_VERSION, SPIN_MS, SPIN_HOLD, buildDaily, judgeDive, diverRank }; // layout and scoring checks only
+  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw, commit, fillFor, tierOf, rankRarity, people, findMatch, startGame, rename, APP_VERSION, SPIN_MS, SPIN_HOLD, buildDaily, judgeDive, diverRank, bestPossible, pastDates, openDaily }; // layout and scoring checks only
   if (globalThis.__MM_TEST__) window.__mmDaily = { buildDaily, judgeDive, bucketCounts, diverRank, localDateKey, diveShareText, people, findMatch, normalizeTiers };
 })();
