@@ -211,7 +211,7 @@ window.YEARBOOK = {
     "Catherine Nakamya Namala": 3,
     "Evan Ni": 4,
     "Victoria Nilsen": 2,
-    "Sheldon Norris": 4,
+    "Sheldon Pham-Norris": 4,
     "Nicole Nsubuga": 2.83,
     "Amir Nurhussien": 2.17,
     "Elizabeth O'Connor": 2,
