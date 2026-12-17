@@ -36,7 +36,13 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 #app {
   position: relative; z-index: 1; max-width: 520px; margin: 0 auto;
-  padding: calc(12px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  padding: calc(20px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+}
+.app-version {
+  position: fixed; z-index: 4; margin: 0; pointer-events: none; user-select: none;
+  top: calc(4px + env(safe-area-inset-top)); left: 8px;
+  font-size: 10px; line-height: 1; font-weight: 700; letter-spacing: 0.08em;
+  color: rgba(167, 192, 216, 0.5);
 }
 .screen { display: none; }
 .screen.active { display: block; animation: fadeUp 0.35s ease; }
@@ -112,8 +118,24 @@ input::placeholder { color: #7f9ab3; }
 .rules li { margin-bottom: 4px; }
 .rules strong, .rules em { color: var(--text); }
 
-.topbar { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-weight: 700; min-height: 40px; }
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-weight: 700; min-height: 40px; }
+.topbar .kicker { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kicker { text-transform: uppercase; letter-spacing: 1.5px; font-size: 0.8rem; }
+.name-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 108px; height: 32px;
+  padding: 0 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.08);
+  color: var(--muted); font-size: 0.78rem; font-weight: 700;
+}
+.name-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.name-hit {
+  display: block; width: 100%; max-width: 100%; min-width: 0; padding: 0; background: none;
+  color: inherit; font: inherit; font-weight: 800; text-align: inherit;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lobby-players .name-hit { flex: 1; text-align: left; }
+.seat.me .name-hit { color: var(--accent); }
+.name-edit { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.name-edit input { width: 100%; text-align: center; font-weight: 700; }
 .top-actions { display: flex; gap: 6px; }
 .icon { width: 38px; height: 38px; border-radius: 50%; background: var(--card); color: var(--text); font-size: 1rem; }
 
@@ -270,6 +292,8 @@ select option { color: #000; }
 #status small { display: block; color: var(--muted); }
 
 #answer-form input { font-size: 18px; padding: 14px; }
+#answer-form input::placeholder { color: #8eabc4; font-size: 13px; }
+#answer-form.prefire input { border-color: rgba(255, 255, 255, 0.08); }
 #answer-form.shake { animation: shake 0.35s; }
 #sug { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; min-height: 0; }
 .sug { padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); font-weight: 600; font-size: 0.95rem; }
@@ -293,6 +317,19 @@ select option { color: #000; }
 .overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; background: rgba(3, 12, 24, 0.7); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .modal { width: 100%; max-width: 420px; max-height: 90dvh; overflow: auto; background: #0f3354; border: 1px solid var(--card-border); border-radius: 22px; padding: 22px; text-align: center; animation: pop-in 0.35s cubic-bezier(.2, 1.4, .4, 1); }
 .modal h2 { font-size: 2rem; margin: 0 0 4px; }
+.modal.spin { padding: 16px 16px 18px; }
+.modal.spin h2 { font-size: 1.5rem; margin-bottom: 2px; }
+.wheel-wrap { position: relative; width: min(292px, 76vw, 46dvh); margin: 2px auto 0; padding-top: 14px; }
+.wheel-pointer {
+  position: absolute; z-index: 2; left: 50%; top: 0; transform: translateX(-50%);
+  width: 0; height: 0; pointer-events: none;
+  border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 16px solid var(--accent);
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.35));
+}
+.spin-wheel { display: block; width: 100%; height: auto; overflow: visible; }
+.spin-landed .wheel-pointer { filter: drop-shadow(0 0 8px #ffd23f); }
+.spin-landed #spin-caption { color: var(--accent); font-weight: 800; font-size: 1.15rem; }
+.win-slice { stroke: #ffd166 !important; stroke-width: 3px !important; }
 .modal-emoji { font-size: 3rem; line-height: 1; }
 .modal-big { font-size: 1.25rem; margin: 4px 0 14px; }
 .modal-sub { color: var(--muted); margin: 0 0 8px; }

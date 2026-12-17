@@ -34,7 +34,13 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 - The **host's phone is the source of truth.** It holds the game object `ST.g`, which gets broadcast as `{t:'state', g}`, plus the secret fuse in `ST.h`, which is never sent.
 - Guests send `hello` (to join or rejoin with a saved token), `act` (answers), and `typ` (live typing preview). The host sends `state`, a `beat` heartbeat every 3s, `seat`, `err`, and `bye`.
 - `g.v` is the state version and `g.ep` the epoch. The host saves to localStorage (`yp-host`) so it can reopen a room after a refresh. Guests save `yp-guest` for rejoining.
+- Your display name is saved on the phone as `yp-name`. Guests can rename at any time with `act` `{a:'name', n}`. The host trims it, caps it at 16 characters, rejects a blank name, and if someone else already has it, appends ` 2` the same way a join does. It writes `g.pl[i].name` and bumps `g.v`. Turn, hearts, and the fuse stay as they are.
+- Each game with 2 or more players opens on `phase: 'spin'` (there is no solo mode). The host picks the opening seat, stores `g.spin = { n, seat, off }` and `g.turn`, and every phone plays the same wheel landing on `seat`. The fuse is not started until that spin (2.5s) and a short highlight (0.6s) finish. Then the host runs the usual first round.
 - Events like correct answers, misses, and pops are counters (`g.bonus.n`, `g.miss.n`, `g.pop.n`). Each phone plays its effects when a counter goes up.
+
+## Version label
+
+`APP_VERSION` near the top of `game.js` (currently `'v1.1'`) is the only build label. The page shows it as small faint text in the top-left corner, so you can tell which build is live on GitHub Pages. To bump it, change that one string — for example to `'v1.2'` — and ship `main`. Don't hardcode the version anywhere else.
 
 ## Characters
 
