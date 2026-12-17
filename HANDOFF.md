@@ -40,7 +40,7 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 
 ## Version label
 
-`APP_VERSION` near the top of `game.js` (currently `'v1.1'`) is the only build label. The page shows it as small faint text in the top-left corner, so you can tell which build is live on GitHub Pages. To bump it, change that one string — for example to `'v1.2'` — and ship `main`. Don't hardcode the version anywhere else.
+`APP_VERSION` near the top of `game.js` (currently `'v1.2'`) is the only build label. The page shows it as small faint text in the top-left corner, so you can tell which build is live on GitHub Pages. To bump it, change that one string — for example to `'v1.2'` — and ship `main`. Don't hardcode the version anywhere else.
 
 ## Characters
 

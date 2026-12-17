@@ -177,6 +177,7 @@ input::placeholder { color: #7f9ab3; }
 .unlock b { display: block; color: var(--accent); }
 .unlock small { color: var(--muted); }
 .remove { background: none; color: var(--muted); padding: 0 6px; }
+.make-host { background: rgba(255, 255, 255, 0.12); color: var(--text); font-size: 0.68rem; font-weight: 800; padding: 4px 8px; border-radius: 999px; white-space: nowrap; }
 .settings { display: flex; gap: 12px; }
 .settings label { flex: 1; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 0.9rem; }
 select { padding: 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.28); border: 0; color: var(--text); font-size: 16px; }

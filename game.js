@@ -17,7 +17,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v1.1';
+  const APP_VERSION = 'v1.2';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -55,15 +55,131 @@
   // Same cleanup as the home-screen name: trim, cap at 16, and treat whitespace-only as empty.
   const cleanName = (raw) => String(raw ?? '').trim().slice(0, 16);
 
-  function lev(a, b) {
+  // Optimal string alignment (restricted Damerau-Levenshtein): a transposition of two adjacent letters costs 1.
+  function dlev(a, b) {
     const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
-    let prev = Array.from({ length: n + 1 }, (_, j) => j);
+    const d = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+    for (let i = 0; i <= m; i++) d[i][0] = i;
+    for (let j = 0; j <= n; j++) d[0][j] = j;
     for (let i = 1; i <= m; i++) {
-      const cur = [i];
-      for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = cur;
+      for (let j = 1; j <= n; j++) {
+        let v = d[i - 1][j] + 1;
+        const ins = d[i][j - 1] + 1; if (ins < v) v = ins;
+        const sub = d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1); if (sub < v) v = sub;
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          const tr = d[i - 2][j - 2] + 1; if (tr < v) v = tr;
+        }
+        d[i][j] = v;
+      }
     }
-    return prev[n];
+    return d[m][n];
+  }
+  const collapse = (s) => s.replace(/(.)\1+/g, '$1');
+  function wordDist(a, b) {
+    if (a === b) return 0;
+    const ca = collapse(a), cb = collapse(b);
+    if (ca.length >= 3 && ca === cb) return 0;
+    let d = dlev(a, b);
+    // Collapsing doubles is only for real doubled letters ("merril" / "merrill"), not "zzzzz" → "z".
+    if ((ca !== a || cb !== b) && ca.length >= 3 && cb.length >= 3) d = Math.min(d, dlev(ca, cb));
+    return d;
+  }
+  const commonPrefix = (a, b) => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
+  // nickname → the formal first names it can stand in for. Also used to keep bare "will" / "william" ambiguous together.
+  const NICK_OF = new Map();
+  function addNicks(formal, nicks) {
+    for (const n of [formal, ...nicks]) {
+      if (!NICK_OF.has(n)) NICK_OF.set(n, new Set());
+      NICK_OF.get(n).add(formal);
+    }
+  }
+  [
+    ['william', ['will', 'bill', 'billy']],
+    ['benjamin', ['ben', 'benny']],
+    ['samuel', ['sam', 'sammy']],
+    ['samantha', ['sam', 'sammy']],
+    ['michael', ['mike', 'mikey']],
+    ['matthew', ['matt']],
+    ['nicholas', ['nick']],
+    ['christopher', ['chris']],
+    ['daniel', ['dan', 'danny']],
+    ['jacob', ['jake']],
+    ['joshua', ['josh']],
+    ['gabriel', ['gabe']],
+    ['joseph', ['joe', 'joey']],
+    ['nathan', ['nate']],
+    ['nathaniel', ['nate', 'nathan']],
+    ['zachary', ['zach', 'zack']],
+    ['andrew', ['drew']],
+    ['elizabeth', ['liz', 'lizzie', 'eliza']],
+    ['elizama', ['liz', 'lizzie', 'eliza']],
+    ['katherine', ['kate', 'katie', 'kat']],
+    ['katelyn', ['kate', 'katie', 'kat', 'katelin', 'caitlyn', 'katelynn', 'kaitlin']],
+    ['kathleen', ['kate', 'katie', 'kat']],
+    ['madeline', ['maddie', 'maddy']],
+    ['madison', ['maddie', 'maddy']],
+    ['thomas', ['tom', 'tommy']],
+    ['robert', ['rob', 'bob', 'bobby']],
+    ['charles', ['charlie']],
+    ['alexander', ['alex']],
+    ['alexandra', ['alex']],
+    ['gabriella', ['gabby', 'gaby', 'gabi', 'gabbi']],
+    ['gabrielle', ['gabby', 'gaby', 'gabi', 'gabbi']],
+    ['gabriela', ['gabby', 'gaby', 'gabi', 'gabbi']],
+    ['anthony', ['tony']],
+    ['rebecca', ['becca']],
+    ['victoria', ['vicky', 'tori', 'vicki']],
+    ['cameron', ['cam']],
+    ['maxwell', ['max']],
+    ['maximilian', ['max']],
+    ['leonardo', ['leo']],
+    ['theodore', ['theo']],
+    ['jonathan', ['jon', 'johnny']],
+    ['john', ['jon', 'johnny']],
+    ['liliana', ['lily', 'lilly']],
+    ['lillian', ['lily', 'lilly']],
+  ].forEach(([formal, nicks]) => addNicks(formal, nicks));
+  function sameFirst(a, b) {
+    if (a === b) return true;
+    const fa = NICK_OF.get(a), fb = NICK_OF.get(b);
+    if (!fa || !fb) return false;
+    for (const x of fa) if (fb.has(x)) return true;
+    return false;
+  }
+  const tokenTol = (len) => (len <= 2 ? 0 : len <= 5 ? 1 : len <= 9 ? 2 : 3);
+  const INF = 99;
+  // Cost of lining one typed word up with one name word. First names also allow nicknames, 3+ letter prefixes, and a heavier typo budget.
+  function tokenCost(qt, nt, isFirst) {
+    if (!qt || !nt) return INF;
+    if (qt === nt) return 0;
+    const cq = collapse(qt), cn = collapse(nt);
+    if (cq.length >= 3 && cq === cn) return 0;
+    if (isFirst && sameFirst(qt, nt)) return 0;
+    if (isFirst && qt.length >= 3 && nt.startsWith(qt) && qt.length < nt.length) return 0;
+    if (isFirst && cq.length >= 3 && cn.startsWith(cq) && cq.length < cn.length) return 0;
+    const d = wordDist(qt, nt);
+    const len = Math.max(qt.length, nt.length);
+    let tol = tokenTol(len);
+    // "wilalims" → william: a long first name can burn a few edits when the letters are mostly the same length.
+    if (isFirst && qt.length >= 6 && Math.abs(qt.length - nt.length) <= 2) tol = Math.max(tol, 4);
+    if (Math.min(qt.length, nt.length) < 3) return d <= 1 && len >= 3 && Math.min(qt.length, nt.length) >= 2 ? d : INF;
+    return d <= tol ? d : INF;
+  }
+  // Query words in order against a name, skipping unused middle / extra surname parts ("Liz Santos" → "Liz Mell Santos").
+  function alignCost(qTokens, nameTokens) {
+    const n = qTokens.length, m = nameTokens.length;
+    if (!n || n > m) return INF;
+    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(INF));
+    for (let j = 0; j <= m; j++) dp[0][j] = 0;
+    for (let i = 1; i <= n; i++) {
+      for (let j = 1; j <= m; j++) {
+        let v = dp[i][j - 1];
+        const c = tokenCost(qTokens[i - 1], nameTokens[j - 1], j === 1);
+        if (c < INF && dp[i - 1][j - 1] < INF) v = Math.min(v, dp[i - 1][j - 1] + c);
+        dp[i][j] = v;
+      }
+    }
+    return dp[n][m];
   }
 
   // ───────── data ─────────
@@ -123,27 +239,78 @@
       return false;
     });
   };
+  function firstNameGroup(q, pool) {
+    return pool.filter((p) => sameFirst(q, p.key.split(' ')[0]));
+  }
+  function tokenFuzzy(qTokens, pool) {
+    let best = [], bestC = INF;
+    for (const p of pool) {
+      const c = alignCost(qTokens, p.key.split(' '));
+      if (c >= INF) continue;
+      if (c < bestC) { bestC = c; best = [p]; }
+      else if (c === bestC) best.push(p);
+    }
+    if (!best.length) return null;
+    if (best.length > 1) return { ambiguous: true };
+    return best[0];
+  }
+  function singleFuzzy(q, pool) {
+    if (q.length < 4) return null;
+    const tol = q.length <= 5 ? 1 : 2;
+    const scored = [];
+    for (const p of pool) {
+      let d = INF, tok = '';
+      for (const t of p.key.split(' ')) {
+        const dist = wordDist(q, t);
+        if (dist < d) { d = dist; tok = t; }
+      }
+      if (d > tol) continue;
+      // Two edits must still look like the same word. "batman" is 2 from "nathan" and is not a name.
+      if (d >= 2 && commonPrefix(q, tok) < 2 && commonPrefix(collapse(q), collapse(tok)) < 2) continue;
+      scored.push({ p, d });
+    }
+    if (!scored.length) return null;
+    scored.sort((a, b) => a.d - b.d);
+    const bestD = scored[0].d;
+    const winners = scored.filter((s) => s.d === bestD);
+    if (winners.length > 1) return bestD <= 1 ? { ambiguous: true } : null;
+    return winners[0].p;
+  }
+  function fullFuzzy(q, pool) {
+    if (q.length < 4) return null;
+    let best = null, bestD = INF, tied = false;
+    for (const p of pool) {
+      const tol = Math.min(4, Math.max(1, Math.floor(Math.max(q.length, p.key.length) / 4)));
+      const d = wordDist(q, p.key);
+      if (d > tol) continue;
+      if (d < bestD) { bestD = d; best = p; tied = false; }
+      else if (d === bestD) tied = true;
+    }
+    return best && !tied ? best : null;
+  }
   function findMatch(input, pool) {
     const q = norm(input); if (!q) return null;
     let hit = pool.filter((p) => p.key === q);
     if (hit.length === 1) return hit[0];
     if (hit.length > 1) return { ambiguous: true };
+    // Bare first names: "will" and "william" share a nickname cluster, so either one is ambiguous when several people are in it.
     if (!q.includes(' ')) {
-      hit = pool.filter((p) => p.key.split(' ')[0] === q);
+      hit = firstNameGroup(q, pool);
       if (hit.length === 1) return hit[0];
       if (hit.length > 1) return { ambiguous: true };
     }
     hit = spans(q, pool);
     if (hit.length === 1) return hit[0];
     if (hit.length > 1) return { ambiguous: true };
-    if (!q.includes(' ') && q.length >= 4) {
-      const close = pool.filter((p) => lev(q, p.key.split(' ')[0]) <= 1);
-      if (close.length === 1) return close[0];
+    const qTokens = q.split(' ');
+    if (qTokens.length >= 2) {
+      const tm = tokenFuzzy(qTokens, pool);
+      if (tm) return tm;
+    } else if (q.length >= 4) {
+      const sm = singleFuzzy(q, pool);
+      if (sm) return sm;
     }
-    const tol = Math.max(1, Math.floor(q.length / 6));
-    let best = null, bestD = Infinity, tie = false;
-    for (const p of pool) { const d = lev(q, p.key); if (d < bestD) { best = p; bestD = d; tie = false; } else if (d === bestD) tie = true; }
-    return best && bestD <= tol && !tie ? best : null;
+    return fullFuzzy(q, pool);
   }
 
   // ───────── sound + haptics ─────────
@@ -194,7 +361,8 @@
   // role: '' (no room), 'host' or 'guest'.  g: the shared game (host's copy is the truth).  h: host-only secrets.
   const ST = { char: null, role: '', code: '', net: null, g: null, h: {}, seat: -1, tok: '', toks: [], name: '', beat: 0, err: '', timer: 0, seen: null, typing: null, typAt: 0 };
   const isHost = () => ST.role === 'host';
-  const mySeat = () => (isHost() ? 0 : ST.seat);
+  const hostSeatOf = (g) => (g && Number.isInteger(g.hostSeat) ? g.hostSeat : 0);
+  const mySeat = () => (isHost() ? hostSeatOf(ST.g) : ST.seat);
 
   // ───────── the relay ─────────
   const send = (obj) => { if (ST.net) ST.net.send(obj); };
@@ -234,7 +402,7 @@
       } else if (m.t === 'act' && m.a && typeof m.a === 'object') {
         const i = ST.toks.indexOf(m.tok); if (i < 0) return;
         if (m.a.a === 'answer') { const err = hostAnswer(i, String(m.a.text || '').slice(0, 40)); if (err) send({ t: 'err', tok: m.tok, m: err }); }
-        else if (m.a.a === 'leave' && g.phase === 'lobby' && i > 0) drop(i);
+        else if (m.a.a === 'leave' && g.phase === 'lobby' && i !== hostSeatOf(g)) drop(i);
         else if (m.a.a === 'char') setChar(i, m.a.c);
         else if (m.a.a === 'name') applyRename(i, m.a.n);
       }
@@ -247,7 +415,8 @@
         if (!ST.g || m.v !== ST.g.v) hello();
       } else if (m.t === 'seat' && m.tok === ST.tok) {
         ST.seat = m.seat; ls.set('yp-guest', { code: ST.code, tok: ST.tok, at: Date.now() }); draw();
-      } else if (m.t === 'err' && m.tok === ST.tok) toast(m.m);
+      }       else if (m.t === 'host' && m.tok === ST.tok && Array.isArray(m.toks) && Number.isInteger(m.seat)) becomeHost(m);
+      else if (m.t === 'err' && m.tok === ST.tok) toast(m.m);
       else if (m.t === 'bye') { ST.err = 'The host closed the room.'; draw(); }
     }
   }
@@ -255,7 +424,7 @@
   // ───────── the rules (host only) ─────────
   function newGame(name) {
     return {
-      v: 1, ep: Date.now() % 1e9, phase: 'lobby',
+      v: 1, ep: Date.now() % 1e9, phase: 'lobby', hostSeat: 0,
       pl: [{ name, hue: hueFor(0), char: validChar(ST.char), ready: true }], game: 0,
       opts: { lives: ls.get('yp-lives') || 2, fuse: ls.get('yp-fuse') || 'normal' },
       turn: 0, round: 0, cat: null, used: [], heat: 0, pop: null, bonus: null, miss: null, winner: -1, cleared: 0,
@@ -277,8 +446,9 @@
     return h.last;
   }
   function setCat(c) {
-    ST.h.cat = c; ST.h.usedKeys = new Set();
-    ST.g.cat = { t: c.name, n: c.answers.length }; ST.g.used = [];
+    ST.h.cat = c;
+    if (!ST.h.usedKeys) ST.h.usedKeys = new Set();
+    ST.g.cat = { t: c.name, n: c.answers.length };
   }
   function newRound(now) {
     const g = ST.g, h = ST.h;
@@ -295,14 +465,14 @@
     if (g.pl.some((p) => !p.ready)) { toast('Everyone has to pick a marauder first.'); return; }
     g.game = (g.game || 0) + 1;
     g.pl.forEach((p) => { p.lives = g.opts.lives; p.bar = 0; p.out = false; });
-    g.round = 0; g.winner = -1; g.pop = null; g.heat = 0; g.cat = null; g.used = [];
+    g.round = 0; g.winner = -1; g.pop = null; g.heat = 0; g.cat = null; g.used = []; g.cleared = 0;
     // There is no solo mode. Every real game (2+ players) spins for the opening seat.
     // The fuse is not armed here: hostTick calls newRound only after the wheel lands.
     g.turn = Math.floor(Math.random() * g.pl.length);
     const sliceDeg = 360 / g.pl.length;
     g.spin = { n: ((g.spin && g.spin.n) || 0) + 1, seat: g.turn, off: ((Math.random() - 0.5) * 16) / sliceDeg };
     g.phase = 'spin';
-    ST.h = { queue: [], krillion: rollKrillion(), spinUntil: Date.now() + SPIN_MS + SPIN_HOLD };
+    ST.h = { queue: [], usedKeys: new Set(), krillion: rollKrillion(), spinUntil: Date.now() + SPIN_MS + SPIN_HOLD };
     g.v++;
     commit();
   }
@@ -332,7 +502,6 @@
       g.turn = nextAlive(g, seat);
       const now = Date.now();
       if (h.end - now < FLOOR) h.end = now + FLOOR;
-      if (h.usedKeys.size >= h.cat.answers.length) { setCat(nextCat()); g.cleared++; } // everyone named: start the list over
       g.v++; commit(); return '';
     }
     const pm = findMatch(text, people);
@@ -384,11 +553,56 @@
     commit();
   }
   function drop(i) {
-    const g = ST.g; g.pl.splice(i, 1); ST.toks.splice(i, 1);
+    const g = ST.g;
+    const hs = hostSeatOf(g);
+    if (i === hs || !g.pl[i]) return;
+    g.pl.splice(i, 1); ST.toks.splice(i, 1);
+    if (i < hs) g.hostSeat = hs - 1;
     g.pl.forEach((p, k) => { p.hue = hueFor(k); });
     g.v++;
-    ST.toks.forEach((t, k) => { if (k > 0) send({ t: 'seat', tok: t, seat: k }); });
+    const host = hostSeatOf(g);
+    ST.toks.forEach((t, k) => { if (k !== host) send({ t: 'seat', tok: t, seat: k }); });
     commit();
+  }
+  function packHost(h) {
+    return { used: [...(h.usedKeys || [])], krillion: h.krillion || '', total: h.total || 0, end: h.end || 0, resume: h.resume || 0, spinUntil: h.spinUntil || 0 };
+  }
+  function applyKrillion(key) {
+    if (!key) return '';
+    const pool = people.filter((p) => p.krillion);
+    pool.forEach((p) => { p.rarity = 0.75; });
+    const pick = pool.find((p) => p.key === key);
+    if (pick) pick.rarity = 1;
+    return key;
+  }
+  function unpackHost(raw) {
+    const src = raw || {};
+    const used = new Set(Array.isArray(src.used) ? src.used : []);
+    if (ST.g && ST.g.used) ST.g.used.forEach((a) => used.add(norm(a.n)));
+    applyKrillion(src.krillion || '');
+    const cat = categories[0] || null;
+    return { usedKeys: used, krillion: src.krillion || '', total: src.total || 0, end: src.end || 0, resume: src.resume || 0, spinUntil: src.spinUntil || 0, cat, queue: [], last: cat };
+  }
+  function giveHost(i) {
+    const g = ST.g;
+    if (!isHost() || !g || !g.pl[i] || i === mySeat() || !ST.toks[i]) return;
+    const old = mySeat();
+    g.hostSeat = i; g.v++;
+    send({ t: 'host', tok: ST.toks[i], toks: ST.toks.slice(), seat: i, h: packHost(ST.h) });
+    broadcast();
+    const myTok = ST.tok;
+    ST.role = 'guest'; ST.seat = old; ST.h = {}; ST.toks = []; ST.beat = Date.now();
+    ls.set('yp-host', null);
+    ls.set('yp-guest', { code: ST.code, tok: myTok, at: Date.now() });
+    toast(`${g.pl[i].name} is now the host.`);
+    draw();
+  }
+  function becomeHost(m) {
+    ST.role = 'host'; ST.toks = m.toks.slice(); ST.seat = m.seat; ST.beat = Date.now();
+    ST.h = unpackHost(m.h);
+    ls.set('yp-guest', null);
+    if (ST.g) { ST.g.hostSeat = m.seat; commit(); }
+    toast('You are the host now.');
   }
   function setChar(i, c) {
     const g = ST.g; if (!g || !g.pl[i] || g.phase !== 'lobby') return;
@@ -454,7 +668,7 @@
   function closeNameEditor() { hideModal(); draw(); }
   function pickChar(id) {
     ST.char = validChar(id); ls.set('yp-char', ST.char);
-    if (ST.g && ST.g.phase === 'lobby') { if (isHost()) setChar(0, ST.char); else send({ t: 'act', tok: ST.tok, a: { a: 'char', c: ST.char } }); }
+    if (ST.g && ST.g.phase === 'lobby') { if (isHost()) setChar(mySeat(), ST.char); else send({ t: 'act', tok: ST.tok, a: { a: 'char', c: ST.char } }); }
     draw();
   }
   const wins = () => Number(ls.get('yp-wins')) || 0;
@@ -471,7 +685,7 @@
     return `🏆 ${w} win${w === 1 ? '' : 's'}${next ? ` · next unlock at ${next.wins}` : ' · all unlocked!'}`;
   }
   function act(a) {
-    if (isHost()) { if (a.a === 'answer') { const err = hostAnswer(0, a.text); if (err) toast(err); } }
+    if (isHost()) { if (a.a === 'answer') { const err = hostAnswer(mySeat(), a.text); if (err) toast(err); } }
     else send({ t: 'act', tok: ST.tok, a });
   }
   function leave() {
@@ -565,13 +779,14 @@
     el.lobbyNet.innerHTML = netLine();
     paintNameChip($('#lobby-name'));
     el.lobbyCount.textContent = `Players ${g.pl.length} of ${MAXP}`;
+    const hs = hostSeatOf(g);
     const me = mySeat();
     el.lobbyPlayers.innerHTML = g.pl.map((p, i) => `
       <li style="--h:${p.hue}">
         <span class="av-sm fr${charIdx(p.char)}">${charOf(p.char).icon}</span>
         ${i === me ? `<button type="button" class="name-hit" data-rename aria-label="Change your name">${esc(p.name)} ✎</button>` : `<b>${esc(p.name)}</b>`}
-        ${p.ready ? '' : '<small class="picking">PICKING…</small>'}${i === 0 ? '<small>HOST</small>' : ''}${i === me ? '<small class="you">YOU</small>' : ''}
-        ${isHost() && i > 0 ? `<button class="remove" data-kick="${i}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}
+        ${p.ready ? '' : '<small class="picking">PICKING…</small>'}${i === hs ? '<small>HOST</small>' : ''}${i === me ? '<small class="you">YOU</small>' : ''}
+        ${isHost() && i !== hs ? `<button type="button" class="make-host" data-host="${i}">Make host</button><button type="button" class="remove" data-kick="${i}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}
       </li>`).join('');
     el.lobbySettings.classList.toggle('hidden', !isHost());
     el.lives.value = String(g.opts.lives); el.fuse.value = g.opts.fuse; if (el.lives._sync) { el.lives._sync(); el.fuse._sync(); }
@@ -606,7 +821,7 @@
         el.category.classList.remove('flash'); void el.category.offsetWidth; el.category.classList.add('flash');
         seen.cat = catKey;
       }
-      el.left.textContent = `${g.used.length} said · no repeats this round`;
+      el.left.textContent = `${g.used.length} said · no repeats this game`;
     } else if (g.phase === 'spin') {
       el.category.textContent = 'Who goes first?';
       el.left.textContent = '';
@@ -967,7 +1182,9 @@
   el.rejoin.addEventListener('click', () => {
     if (el.rejoin.dataset.kind === 'host') {
       const s = ls.get('yp-host'); if (!s) return;
-      ST.g = s.g; ST.toks = s.toks || []; ST.tok = ST.toks[0]; ST.seat = 0; ST.h = {}; ST.name = s.g.pl[0].name;
+      ST.g = s.g; ST.toks = s.toks || [];
+      const hs = hostSeatOf(ST.g);
+      ST.tok = ST.toks[hs] || ST.toks[0]; ST.seat = hs; ST.h = {}; ST.name = (s.g.pl[hs] && s.g.pl[hs].name) || ST.name;
       ST.seen = null;
       if (ST.g.phase !== 'lobby') { ST.g.phase = 'lobby'; ST.g.pl.forEach((p) => { p.out = false; }); }
       ST.g.v++; ST.g.ep = (ST.g.ep || 0) + 1;
@@ -996,9 +1213,12 @@
   el.seats.addEventListener('click', (e) => { if (e.target.closest('[data-rename]')) openNameEditor(); });
   el.lobbyPlayers.addEventListener('click', (e) => {
     if (e.target.closest('[data-rename]')) { openNameEditor(); return; }
-    const b = e.target.closest('[data-kick]'); if (!b || !isHost()) return;
+    if (!isHost() || !ST.g) return;
+    const hostBtn = e.target.closest('[data-host]');
+    if (hostBtn) { giveHost(Number(hostBtn.dataset.host)); return; }
+    const b = e.target.closest('[data-kick]'); if (!b) return;
     const i = Number(b.dataset.kick), t = ST.toks[i];
-    if (ST.g.phase === 'lobby' && i > 0) { drop(i); send({ t: 'seat', tok: t, seat: -1 }); }
+    if (ST.g.phase === 'lobby' && i !== hostSeatOf(ST.g)) { drop(i); send({ t: 'seat', tok: t, seat: -1 }); }
   });
   // in-page dropdowns instead of the phone/desktop native pickers (the hidden <select> keeps the value)
   const closeDropdowns = () => $$('.dd.open').forEach((d) => { d.classList.remove('open'); d.querySelector('.dd-menu').classList.add('hidden'); });
@@ -1057,7 +1277,7 @@
   }).join('');
 
   $('#data-info').textContent = categories.length
-    ? `${people.length} classmates loaded${DATA.sample ? ' (sample data)' : ''}`
+    ? `${people.length} classmates loaded${DATA.sample ? ' (sample data)' : ''} · ${APP_VERSION}`
     : 'No names found in data.js';
 
   // an invite link (…#ABCD) fills the code in, and joins if we already know your name
