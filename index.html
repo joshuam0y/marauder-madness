@@ -40,6 +40,10 @@
         </label>
         <div class="pick-head"><span>Choose your marauder</span><small id="wins-label"></small></div>
         <div id="char-grid" class="char-grid"></div>
+        <button id="daily" class="big dive-cta" type="button">
+          <span>🤿 Daily Dive</span>
+          <small id="daily-sub">7 timed prompts · one run a day</small>
+        </button>
         <button id="host" class="big">Host a room</button>
         <div class="or"><span>or join with a code</span></div>
         <form id="join-form" class="row-form" autocomplete="off">
@@ -60,6 +64,7 @@
           <li><strong>The rarer the person, the more your bar fills.</strong> How rare each person is stays secret. A full bar earns a heart.</li>
           <li>No repeats for the whole game. Last one standing wins.</li>
           <li>Wins unlock new marauders: 5, 10, 20, 35, 50, 75 and 100 wins. Everyone picks before every game.</li>
+          <li><strong>Daily Dive</strong> is a solo run: 7 prompts, 20 seconds each, one scored try a day.</li>
         </ul>
       </details>
       <p class="hint center" id="data-info"></p>
@@ -185,7 +190,72 @@
             <div id="feedback" aria-live="polite"></div>
       <p class="net-line small" id="game-net"></p>
     </section>
+
+    <!-- ───────── DAILY DIVE ───────── -->
+    <section id="dive" class="screen">
+      <header class="topbar">
+        <span class="kicker">Daily Dive</span>
+        <button type="button" class="icon" id="dive-leave" aria-label="Back to title">✕</button>
+      </header>
+
+      <div id="dive-play">
+        <div class="depth-wrap">
+          <div class="depth-readout"><b id="dive-score">0</b><small>depth</small></div>
+          <div class="depth-track" aria-hidden="true">
+            <div class="depth-fill" id="dive-fill"></div>
+            <div class="depth-diver" id="dive-diver">🤿</div>
+          </div>
+        </div>
+        <div id="dive-pips" class="dive-pips"></div>
+        <p class="dive-count" id="dive-count">Dive 1 of 7</p>
+        <h2 id="dive-prompt"></h2>
+        <div class="dive-timer" id="dive-timer">
+          <i id="dive-timer-bar"></i>
+          <span id="dive-timer-num">20</span>
+        </div>
+        <form id="dive-form" class="row-form" autocomplete="off">
+          <input id="dive-input" maxlength="40" placeholder="First and last name…" aria-label="Student name" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
+          <button type="submit">Dive</button>
+        </form>
+        <p id="dive-error" class="dive-error bad" aria-live="assertive"></p>
+        <p id="dive-flash" class="dive-flash" aria-live="polite"></p>
+      </div>
+
+      <div id="dive-summary" class="hidden">
+        <div class="card dive-sum-card">
+          <p class="dive-date" id="dive-date"></p>
+          <div class="dive-total"><b id="dive-total">0</b><small>total depth</small></div>
+          <div id="dive-rank" class="dive-rank"></div>
+          <div id="dive-strip" class="dive-strip" aria-hidden="true"></div>
+          <div id="dive-dist" class="dive-dist" aria-label="Answer distribution"></div>
+          <ol id="dive-rows" class="dive-rows"></ol>
+          <pre id="dive-paste" class="dive-paste" aria-label="Share message"></pre>
+          <button type="button" class="big" id="dive-share">Copy share result</button>
+          <p class="hint center" id="dive-next"></p>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <div id="chat" class="chat hidden" hidden>
+    <div class="chat-bar">
+      <button type="button" id="chat-toggle" class="chat-toggle" aria-expanded="false" aria-controls="chat-panel">
+        <span class="chat-toggle-label">💬 Chat</span>
+        <span id="chat-badge" class="chat-badge hidden"></span>
+      </button>
+    </div>
+    <section id="chat-panel" class="chat-panel hidden" hidden aria-label="Room chat">
+      <header class="chat-head">
+        <span>Room chat</span>
+        <button type="button" id="chat-close" aria-label="Close chat">✕</button>
+      </header>
+      <div id="chat-log" class="chat-log" role="log"></div>
+      <form id="chat-form" class="chat-form" autocomplete="off">
+        <input id="chat-input" maxlength="180" placeholder="Message the room…" aria-label="Chat message" autocomplete="off" enterkeyhint="send">
+        <button type="submit">Send</button>
+      </form>
+    </section>
+  </div>
 
   <div id="overlay" class="overlay hidden">
     <div class="modal" id="modal" role="dialog" aria-modal="true"></div>

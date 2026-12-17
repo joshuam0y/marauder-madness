@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v1.3';
+  const APP_VERSION = 'v1.4';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -203,7 +203,7 @@
     if (DATA.tiers) list = Object.entries(DATA.tiers).flatMap(([t, names]) => names.map((nm) => ({ name: nm, tier: t })));
     // or raw 1-5 rankings (5 = rarest), one number or several (averaged): ranks: { "Name": [3, 4, 2] }
     // A rank of 5 marks the One in a Krillion pool. Each game keeps just one of them there.
-    if (DATA.ranks) list = Object.entries(DATA.ranks).map(([nm, v]) => ({ name: nm, rarity: rankRarity(v), krillion: rankValue(v) >= 5 }));
+    if (DATA.ranks) list = Object.entries(DATA.ranks).map(([nm, v]) => ({ name: nm, rarity: rankRarity(v), rank: rankValue(v), krillion: rankValue(v) >= 5 }));
     const n = list.length, seen = new Set(), out = [];
     list.forEach((e, i) => {
       const o = typeof e === 'string' ? { name: e } : e;
@@ -211,7 +211,8 @@
       const tr = o.tier != null ? tierRarity(o.tier) : null;
       const r = o.rarity != null ? Math.max(0, Math.min(100, Number(o.rarity))) / 100 : tr != null ? tr : (n === 1 ? 0.5 : i / (n - 1));
       const krillion = !!o.krillion || (o.tier != null && norm(String(o.tier)) === norm(TIERS[TIERS.length - 1]));
-      out.push({ name: o.name, key, rarity: r, krillion });
+      const baseRank = o.rank != null && !isNaN(Number(o.rank)) ? Number(o.rank) : (1 + r * (TIERS.length - 1));
+      out.push({ name: o.name, key, rarity: r, baseRarity: r, baseRank, krillion });
     });
     return out;
   })();
@@ -321,6 +322,240 @@
     return fullFuzzy(q, pool);
   }
 
+  // ───────── daily dive ─────────
+  // One scored solo run per local calendar day. Dives 1–6 retier a filtered rule;
+  // dive 7 is the normal 313 pool with one date-seeded gold name.
+  const DIVE_MS = 20000;
+  const DIVE_POINTS = [0, 10, 30, 60, 85, 100];
+  const DIVE_SQ = [null, '⬜', '🟦', '🟥', '🟪', '🟨'];
+  const DIVE_KEY = 'yp-daily';
+  let inDive = false;
+  let diveClock = 0;
+  const DIVE = {
+    phase: 'idle', pack: null, index: 0, used: new Set(), rows: [], total: 0,
+    deadline: 0, startedAt: 0, error: '', flash: '', tick: 0, gap: 0,
+    viewDate: '', shareRec: null,
+  };
+
+  function hashSeed(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function seededShuffle(arr, rng) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  function localDateKey(d) {
+    const dt = d || new Date();
+    return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+  }
+  function msUntilMidnight() {
+    const n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n;
+  }
+  function partsOf(p) {
+    if (p._parts) return p._parts;
+    const tokens = String(p.name).split(/\s+/).filter(Boolean);
+    const letters = (s) => (String(s).match(/[A-Za-z]/g) || []).join('');
+    const first = tokens[0] || '';
+    const last = tokens.slice(1).join(' ');
+    p._parts = { first, last, firstLetters: letters(first), lastLetters: letters(last), fullLetters: letters(p.name) };
+    return p._parts;
+  }
+  function letterRule(which, L) {
+    const first = which === 'first';
+    return {
+      id: which + ':' + L,
+      letter: L,
+      text: first
+        ? `Name a student whose first name starts with ${L}`
+        : `Name a student whose last name starts with ${L}`,
+      test: (p) => ((first ? partsOf(p).firstLetters : partsOf(p).lastLetters)[0] || '').toUpperCase() === L,
+    };
+  }
+  const TRAIT_RULES = [
+    { id: 'double', text: 'Name a student who has a double letter in their name (like ll, nn, tt)', test: (p) => /(.)\1/i.test(partsOf(p).fullLetters) },
+    { id: 'short', text: 'Name a student with a short first name (4 letters or fewer)', test: (p) => { const n = partsOf(p).firstLetters.length; return n > 0 && n <= 4; } },
+    { id: 'long', text: 'Name a student with a long last name (8+ letters)', test: (p) => partsOf(p).lastLetters.length >= 8 },
+    { id: 'compound', text: 'Name a student with a hyphenated or multi-word last name', test: (p) => { const last = partsOf(p).last; return last.includes('-') || last.includes(' '); } },
+    { id: 'vowel', text: 'Name a student whose first name ends in a vowel', test: (p) => /[aeiou]$/i.test(partsOf(p).firstLetters) },
+    { id: 'same', text: 'Name a student whose first & last name start with the same letter', test: (p) => { const a = partsOf(p); return !!(a.firstLetters[0] && a.lastLetters[0] && a.firstLetters[0].toLowerCase() === a.lastLetters[0].toLowerCase()); } },
+  ];
+  // Deep Cut ~15%, Rare ~30%, Schooler ~35%, Plankton ~20%. At least one Plankton when anyone remains.
+  function bucketCounts(n) {
+    if (n <= 0) return { 4: 0, 3: 0, 2: 0, 1: 0 };
+    if (n === 1) return { 4: 0, 3: 0, 2: 0, 1: 1 };
+    const spec = [{ tier: 4, pct: 0.15 }, { tier: 3, pct: 0.30 }, { tier: 2, pct: 0.35 }, { tier: 1, pct: 0.20 }];
+    const rows = spec.map((s) => {
+      const exact = s.pct * n;
+      return { tier: s.tier, exact, count: Math.floor(exact), frac: exact - Math.floor(exact) };
+    });
+    let used = rows.reduce((s, r) => s + r.count, 0);
+    if (rows[3].count < 1) { rows[3].count = 1; used += 1; }
+    while (used > n) {
+      let donor = null;
+      for (const r of rows) if (r.tier !== 1 && r.count > 0 && (!donor || r.count > donor.count)) donor = r;
+      if (!donor) break;
+      donor.count -= 1; used -= 1;
+    }
+    const byFrac = rows.slice().sort((a, b) => b.frac - a.frac || a.tier - b.tier);
+    let guard = 0;
+    while (used < n && guard < 8) { byFrac[guard % byFrac.length].count += 1; used += 1; guard += 1; }
+    const out = { 4: 0, 3: 0, 2: 0, 1: 0 };
+    rows.forEach((r) => { out[r.tier] = r.count; });
+    return out;
+  }
+  function normalizeTiers(eligible, seed) {
+    const ranked = eligible.map((p) => ({ p, rank: p.baseRank, tie: hashSeed(seed + ':tie:' + p.key) }));
+    ranked.sort((a, b) => (b.rank - a.rank) || (a.tie - b.tie));
+    const top = ranked[0].rank;
+    const tied = ranked.filter((d) => d.rank === top);
+    const pick = tied[hashSeed(seed + ':krill') % tied.length];
+    const rest = ranked.filter((d) => d.p !== pick.p);
+    const counts = bucketCounts(rest.length);
+    const tiers = new Map();
+    tiers.set(pick.p.key, { tier: 5, points: 100 });
+    let i = 0;
+    for (const tier of [4, 3, 2, 1]) {
+      for (let k = 0; k < counts[tier]; k++) {
+        tiers.set(rest[i].p.key, { tier, points: DIVE_POINTS[tier] });
+        i++;
+      }
+    }
+    while (i < rest.length) { tiers.set(rest[i].p.key, { tier: 1, points: 10 }); i++; }
+    return tiers;
+  }
+  function pickSix(dateKey) {
+    const rng = mulberry32(hashSeed('pool:' + dateKey));
+    const traits = seededShuffle(TRAIT_RULES.filter((r) => people.filter(r.test).length >= 12), rng);
+    const letters = [];
+    for (const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+      if (people.filter((p) => (partsOf(p).firstLetters[0] || '').toUpperCase() === L).length >= 12) letters.push(letterRule('first', L));
+      if (people.filter((p) => (partsOf(p).lastLetters[0] || '').toUpperCase() === L).length >= 12) letters.push(letterRule('last', L));
+    }
+    const letterBag = seededShuffle(letters, rng);
+    const picked = [];
+    const usedL = new Set();
+    const spare = [];
+    const takeTrait = () => { const r = traits.pop(); if (r) picked.push(r); return !!r; };
+    const takeLetter = () => {
+      while (letterBag.length) {
+        const r = letterBag.pop();
+        if (usedL.has(r.letter)) { spare.push(r); continue; }
+        usedL.add(r.letter);
+        picked.push(r);
+        return true;
+      }
+      return false;
+    };
+    let wantTrait = rng() < 0.5;
+    while (picked.length < 6) {
+      const ok = wantTrait ? (takeTrait() || takeLetter()) : (takeLetter() || takeTrait());
+      if (!ok) break;
+      wantTrait = !wantTrait;
+    }
+    while (picked.length < 6 && spare.length) picked.push(spare.pop());
+    while (picked.length < 6 && traits.length) picked.push(traits.pop());
+    return picked;
+  }
+  function buildDaily(dateKey) {
+    const rules = pickSix(dateKey);
+    const dives = rules.map((rule, i) => {
+      const eligible = people.filter(rule.test);
+      return {
+        n: i + 1, prompt: rule.text, id: rule.id, final: false,
+        keys: new Set(eligible.map((p) => p.key)),
+        tiers: normalizeTiers(eligible, dateKey + ':' + rule.id),
+      };
+    });
+    const golds = people.filter((p) => p.krillion);
+    const gold = golds.length ? golds[hashSeed('gold:' + dateKey) % golds.length].key : '';
+    dives.push({ n: 7, prompt: 'Name any student from the grade', id: 'final', final: true, gold });
+    return { date: dateKey, dives };
+  }
+  function diverRank(total) {
+    const avg = total / 7;
+    if (avg >= 92.5) return 5;
+    if (avg >= 72.5) return 4;
+    if (avg >= 45) return 3;
+    if (avg >= 20) return 2;
+    return 1;
+  }
+  function rankInk(tier) { return tier === 3 || tier === 4 ? '#fff' : '#142033'; }
+  function judgeDive(dive, text, used) {
+    const m = findMatch(text, people);
+    if (m && m.needFullName) return { error: 'Need first & last name!' };
+    if (m && m.ambiguous) return { error: 'More than one person by that name!' };
+    if (!m || !m.key) return { error: 'Not in the yearbook!' };
+    if (!dive.final && (!dive.keys || !dive.keys.has(m.key))) return { error: "Doesn't match this prompt!" };
+    if (used.has(m.key)) return { error: 'Already used!' };
+    if (dive.final) {
+      if (m.krillion) {
+        if (m.key === dive.gold) return { ok: true, name: m.name, key: m.key, tier: 5, points: 100 };
+        return { ok: true, name: m.name, key: m.key, tier: 4, points: 85 };
+      }
+      const tier = tierOf(m.baseRarity) + 1;
+      return { ok: true, name: m.name, key: m.key, tier, points: fillFor(m.baseRarity) };
+    }
+    const t = dive.tiers.get(m.key);
+    if (!t) return { error: "Doesn't match this prompt!" };
+    return { ok: true, name: m.name, key: m.key, tier: t.tier, points: t.points };
+  }
+  function diveCounts(rows) {
+    const counts = [0, 0, 0, 0, 0, 0];
+    (rows || []).forEach((r) => {
+      if (r.missed || !r.tier) counts[0]++;
+      else if (r.tier >= 1 && r.tier <= 5) counts[r.tier]++;
+    });
+    return counts;
+  }
+  function diveShareText(rec) {
+    const rows = rec.rows || [];
+    const squares = rows.map((r) => (r.missed || !r.tier ? '⬛' : (DIVE_SQ[r.tier] || '⬛'))).join('');
+    const counts = diveCounts(rows);
+    const dist = [];
+    for (let t = 1; t <= 5; t++) if (counts[t]) dist.push(DIVE_SQ[t] + '×' + counts[t]);
+    if (counts[0]) dist.push('⬛×' + counts[0]);
+    const rank = TIERS[(rec.rank || diverRank(rec.total)) - 1] || 'Plankton';
+    return `Marauder Madness Daily Dive — ${rec.date}\n${rec.total} depth · ${rank}\n${squares}\n${dist.join('  ')}`;
+  }
+  function loadDive(date) {
+    const all = ls.get(DIVE_KEY) || {};
+    const rec = all[date];
+    return rec && rec.date === date ? rec : null;
+  }
+  function persistDive(done) {
+    const date = DIVE.pack.date;
+    const all = ls.get(DIVE_KEY) || {};
+    const rec = {
+      date, done: !!done, total: DIVE.total, rank: diverRank(DIVE.total),
+      rows: DIVE.rows, used: [...DIVE.used], index: DIVE.rows.length,
+      startedAt: done ? 0 : DIVE.startedAt,
+    };
+    all[date] = rec;
+    const keys = Object.keys(all).sort();
+    while (keys.length > 10) delete all[keys.shift()];
+    ls.set(DIVE_KEY, all);
+    return rec;
+  }
+
   // ───────── sound + haptics ─────────
   let actx = null, muted = !!ls.get('yp-muted');
   function ctx() {
@@ -367,7 +602,11 @@
 
   // ───────── state ─────────
   // role: '' (no room), 'host' or 'guest'.  g: the shared game (host's copy is the truth).  h: host-only secrets.
-  const ST = { char: null, role: '', code: '', net: null, g: null, h: {}, seat: -1, tok: '', toks: [], name: '', beat: 0, err: '', timer: 0, seen: null, typing: null, typAt: 0 };
+  const ST = {
+    char: null, role: '', code: '', net: null, g: null, h: {}, seat: -1, tok: '', toks: [], name: '',
+    beat: 0, err: '', timer: 0, seen: null, typing: null, typAt: 0,
+    chat: [], chatSeen: new Set(), chatOpen: false, chatUnread: 0,
+  };
   const isHost = () => ST.role === 'host';
   const hostSeatOf = (g) => (g && Number.isInteger(g.hostSeat) ? g.hostSeat : 0);
   const mySeat = () => (isHost() ? hostSeatOf(ST.g) : ST.seat);
@@ -381,6 +620,7 @@
   }
   function connect(role, code) {
     closeNet();
+    resetChat();
     ST.role = role; ST.code = code; ST.err = ''; ST.beat = Date.now();
     ST.net = window.Relay.open({
       ns: NS, code, onMsg,
@@ -392,8 +632,150 @@
   function closeNet() { if (ST.net) ST.net.end(); ST.net = null; }
   const hello = () => send({ t: 'hello', name: ST.name, tok: ST.tok, char: ST.char, v: ST.g ? ST.g.v : 0 });
 
+  // Room chat rides the host relay: guests send t:'chat', the host keeps the last 50 and broadcasts them.
+  function chatStamp(ts) {
+    const d = new Date(ts);
+    let h = d.getHours();
+    const m = String(d.getMinutes()).padStart(2, '0');
+    const ap = h >= 12 ? 'pm' : 'am';
+    h = h % 12 || 12;
+    return h + ':' + m + ap;
+  }
+  function cleanChat(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = String(raw.id || '').slice(0, 48);
+    const text = String(raw.text || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    const name = cleanName(raw.name) || 'Player';
+    if (!id || !text) return null;
+    const ts = Number(raw.ts);
+    const hue = Number(raw.hue);
+    return { id, name, text, ts: Number.isFinite(ts) ? ts : Date.now(), hue: Number.isFinite(hue) ? ((hue % 360) + 360) % 360 : 200 };
+  }
+  function renderChat() {
+    const log = $('#chat-log');
+    const badge = $('#chat-badge');
+    if (!log || !badge) return;
+    const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+    if (!ST.chat.length) log.innerHTML = '<p class="chat-empty">No messages yet.</p>';
+    else {
+      log.innerHTML = ST.chat.map((m) => `
+        <div class="chat-msg" style="--h:${m.hue}">
+          <div class="chat-meta"><b>${esc(m.name)}</b><time>${esc(chatStamp(m.ts))}</time></div>
+          <p>${esc(m.text)}</p>
+        </div>`).join('');
+      if (stick) log.scrollTop = log.scrollHeight;
+    }
+    if (ST.chatUnread > 0 && !ST.chatOpen) {
+      badge.textContent = ST.chatUnread > 9 ? '9+' : String(ST.chatUnread);
+      badge.classList.remove('hidden');
+    } else badge.classList.add('hidden');
+  }
+  function pushChat(msg, opts) {
+    opts = opts || {};
+    if (!msg || !msg.id || ST.chatSeen.has(msg.id)) return;
+    ST.chatSeen.add(msg.id);
+    ST.chat.push(msg);
+    if (ST.chat.length > 50) ST.chat.splice(0, ST.chat.length - 50);
+    if (!opts.history && !opts.mine && !ST.chatOpen) ST.chatUnread++;
+    renderChat();
+  }
+  function applyChatPanel() {
+    const panel = $('#chat-panel');
+    const toggle = $('#chat-toggle');
+    const input = $('#chat-input');
+    const open = !!ST.chatOpen;
+    if (panel) { panel.hidden = !open; panel.classList.toggle('hidden', !open); }
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (input) input.tabIndex = open ? 0 : -1;
+    renderChat();
+  }
+  function setChatOpen(open) {
+    const next = !!open;
+    if (!next) {
+      const input = $('#chat-input');
+      if (input && document.activeElement === input) input.blur();
+    } else ST.chatUnread = 0;
+    ST.chatOpen = next;
+    applyChatPanel();
+  }
+  function resetChat() {
+    ST.chat = [];
+    ST.chatSeen = new Set();
+    ST.chatUnread = 0;
+    ST.chatOpen = false;
+    const input = $('#chat-input');
+    if (input) {
+      if (document.activeElement === input) input.blur();
+      input.value = '';
+    }
+    applyChatPanel();
+  }
+  function syncChatDock() {
+    const root = $('#chat');
+    if (!root) return;
+    const inRoom = !!(ST.role && ST.g && (current === 'lobby' || current === 'game') && !inDive);
+    root.classList.toggle('hidden', !inRoom);
+    root.hidden = !inRoom;
+    if (!inRoom) {
+      const input = $('#chat-input');
+      if (input && document.activeElement === input) input.blur();
+      return;
+    }
+    const screen = el.screens[current];
+    const header = screen && screen.querySelector('.topbar');
+    if (header && root.previousElementSibling !== header) header.after(root);
+    applyChatPanel();
+  }
+  function submitChat(raw) {
+    const text = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    if (!text || !ST.g || !ST.role) return;
+    if (mySeat() < 0) { toast('You can read chat while you watch.'); return; }
+    const id = newTok().replace(/[^a-z0-9]/gi, '').slice(0, 40) || String(Date.now());
+    const seat = mySeat();
+    const p = ST.g.pl[seat];
+    if (isHost()) {
+      const msg = { id, name: p.name, text, ts: Date.now(), hue: p.hue };
+      pushChat(msg, { mine: true });
+      send({ t: 'chat', relay: 1, msg });
+      return;
+    }
+    pushChat({ id, name: p.name, text, ts: Date.now(), hue: p.hue }, { mine: true });
+    send({ t: 'chat', tok: ST.tok, id, text });
+  }
+  function hostAcceptChat(m) {
+    const text = String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    const id = String(m.id || '').slice(0, 48);
+    if (!text || !id || ST.chatSeen.has(id) || !ST.g) return;
+    const i = ST.toks.indexOf(m.tok);
+    if (i < 0 || !ST.g.pl[i]) return;
+    const p = ST.g.pl[i];
+    const msg = { id, name: p.name, text, ts: Date.now(), hue: p.hue };
+    pushChat(msg, { mine: i === mySeat() });
+    send({ t: 'chat', relay: 1, msg });
+  }
+  function sendChatLog(tok) {
+    if (!tok) return;
+    send({ t: 'chatlog', tok, msgs: ST.chat.slice(-50) });
+  }
+  function onChat(m) {
+    if (m.t === 'chatlog') {
+      if (ST.role === 'guest' && m.tok === ST.tok && Array.isArray(m.msgs)) {
+        m.msgs.slice(-50).forEach((msg) => { const c = cleanChat(msg); if (c) pushChat(c, { history: true }); });
+      }
+      return;
+    }
+    if (!ST.role) return;
+    if (m.relay) {
+      const msg = cleanChat(m.msg);
+      if (msg) pushChat(msg);
+      return;
+    }
+    if (isHost()) hostAcceptChat(m);
+  }
+
   function onMsg(m) {
     if (m.t === 'typ') { ST.typing = { seat: m.seat, x: String(m.x || '').slice(0, 40), k: m.k }; drawStatus(); return; }
+    if (m.t === 'chat' || m.t === 'chatlog') { onChat(m); return; }
     if (isHost()) {
       const g = ST.g; if (!g) return;
       if (m.t === 'hello' && typeof m.tok === 'string' && m.tok) {
@@ -403,9 +785,10 @@
           if (g.pl.some((p) => p.name.toLowerCase() === nm.toLowerCase())) nm = nm.slice(0, 14) + ' 2';
           ST.toks.push(m.tok); g.pl.push({ name: nm, hue: hueFor(g.pl.length), char: validChar(m.char), ready: !!m.char }); g.v++; i = g.pl.length - 1;
           sfx.join();
-          send({ t: 'seat', tok: m.tok, seat: i }); commit(); return;
+          send({ t: 'seat', tok: m.tok, seat: i }); sendChatLog(m.tok); commit(); return;
         }
         send({ t: 'seat', tok: m.tok, seat: i }); // -1: game is on or room is full, so watch
+        sendChatLog(m.tok);
         if (m.v !== g.v) broadcast();
       } else if (m.t === 'act' && m.a && typeof m.a === 'object') {
         const i = ST.toks.indexOf(m.tok); if (i < 0) return;
@@ -703,6 +1086,7 @@
     if (ST.role === 'guest') { if (ST.g && ST.g.phase === 'lobby') send({ t: 'act', tok: ST.tok, a: { a: 'leave' } }); ls.set('yp-guest', null); }
     const net = ST.net; ST.net = null; setTimeout(() => { if (net) net.end(); }, 400);
     clearInterval(ST.timer);
+    resetChat();
     Object.assign(ST, { role: '', code: '', g: null, h: {}, seat: -1, err: '', seen: null, typing: null });
     feed.kind = ''; overSeen = '';
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -722,7 +1106,7 @@
 
   // ───────── drawing ─────────
   const el = {
-    screens: { home: $('#home'), lobby: $('#lobby'), game: $('#game') },
+    screens: { home: $('#home'), lobby: $('#lobby'), game: $('#game'), dive: $('#dive') },
     name: $('#name'), code: $('#code'), rejoin: $('#rejoin'), homeNet: $('#home-net'),
     lobbyCode: $('#lobby-code'), lobbyNet: $('#lobby-net'), lobbyCount: $('#lobby-count'), lobbyPlayers: $('#lobby-players'),
     lobbySettings: $('#lobby-settings'), lobbyOpts: $('#lobby-opts'), start: $('#start'), lobbyWait: $('#lobby-wait'),
@@ -735,10 +1119,12 @@
 
   let current = '';
   function show(name) {
-    if (current === name) return;
-    current = name;
-    Object.entries(el.screens).forEach(([k, s]) => s.classList.toggle('active', k === name));
-    window.scrollTo(0, 0);
+    if (current !== name) {
+      current = name;
+      Object.entries(el.screens).forEach(([k, s]) => { if (s) s.classList.toggle('active', k === name); });
+      window.scrollTo(0, 0);
+    }
+    syncChatDock();
   }
 
   function netLine() {
@@ -750,6 +1136,7 @@
   }
 
   function draw() {
+    if (inDive) return;
     const g = ST.g;
     syncOwnName();
     if (!ST.role || !g) { drawHome(); show('home'); return; }
@@ -779,6 +1166,13 @@
     if (!ST.role && fresh(savedHost) && savedHost.g) { el.rejoin.textContent = `Reopen your room ${savedHost.code}`; el.rejoin.dataset.kind = 'host'; el.rejoin.classList.remove('hidden'); }
     else if (!ST.role && fresh(savedGuest)) { el.rejoin.textContent = `Rejoin room ${savedGuest.code}`; el.rejoin.dataset.kind = 'guest'; el.rejoin.classList.remove('hidden'); }
     else el.rejoin.classList.add('hidden');
+    const sub = $('#daily-sub');
+    if (sub) {
+      const saved = loadDive(localDateKey());
+      if (saved && saved.done) sub.textContent = `Done today · ${saved.total} depth`;
+      else if (saved) sub.textContent = "Resume today's dive";
+      else sub.textContent = '7 timed prompts · one run a day';
+    }
   }
 
   function drawLobby(g) {
@@ -862,7 +1256,10 @@
     const turnKey = g.round + ':' + g.turn + ':' + (g.used ? g.used.length : 0) + ':' + g.cleared + ':' + g.phase;
     if (seen.turnKey !== turnKey) {
       if (mine) {
-        setTimeout(() => { if (el.modal.dataset.kind !== 'name' && g.phase === 'play' && g.turn === mySeat()) el.answer.focus({ preventScroll: true }); }, 40);
+        setTimeout(() => {
+          if (document.activeElement && document.activeElement.id === 'chat-input') return;
+          if (el.modal.dataset.kind !== 'name' && g.phase === 'play' && g.turn === mySeat()) el.answer.focus({ preventScroll: true });
+        }, 40);
         if (seen.turnKey && el.answer.value) send({ t: 'typ', seat: me, x: el.answer.value.slice(0, 40), k: g.round + ':' + g.turn + ':' + g.used.length });
         if (seen.turnKey) { sfx.yours(); buzz(60); }
       }
@@ -1155,6 +1552,315 @@
   }
   requestAnimationFrame(frame);
 
+  // ───────── daily dive screen ─────────
+  let diveRollover = false;
+  function stopDiveTick() { clearInterval(DIVE.tick); DIVE.tick = 0; }
+  function stopDiveTimers() { stopDiveTick(); clearTimeout(DIVE.gap); clearInterval(diveClock); diveClock = 0; }
+  function paintPips() {
+    const box = $('#dive-pips');
+    if (!box || !DIVE.pack) return;
+    box.innerHTML = DIVE.pack.dives.map((d, i) => {
+      const row = DIVE.rows[i];
+      let cls = 'pip';
+      let style = '';
+      if (row) {
+        cls += row.missed ? ' miss' : ' done';
+        if (!row.missed && row.tier) style = ` style="background:${TIER_COLORS[row.tier - 1]}"`;
+      } else if (i === DIVE.index) cls += ' now';
+      return `<i class="${cls}"${style}></i>`;
+    }).join('');
+  }
+  function paintTimer() {
+    const left = Math.max(0, DIVE.deadline - Date.now());
+    const sec = Math.ceil(left / 1000);
+    const num = $('#dive-timer-num');
+    const bar = $('#dive-timer-bar');
+    if (num) { num.textContent = String(sec); num.classList.toggle('low', sec <= 5); }
+    if (bar) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / DIVE_MS))})`;
+  }
+  function paintDive() {
+    const play = $('#dive-play');
+    const sum = $('#dive-summary');
+    if (!play || !DIVE.pack) return;
+    const showing = DIVE.phase === 'summary';
+    play.classList.toggle('hidden', showing);
+    if (sum) sum.classList.toggle('hidden', !showing);
+    if (showing) return;
+    const dive = DIVE.pack.dives[DIVE.index];
+    if (!dive) return;
+    $('#dive-count').textContent = `Dive ${Math.min(DIVE.index + 1, 7)} of 7`;
+    $('#dive-prompt').textContent = dive.prompt;
+    $('#dive-score').textContent = String(DIVE.total);
+    const pct = Math.max(0, Math.min(100, (DIVE.total / 700) * 100));
+    $('#dive-fill').style.width = pct + '%';
+    $('#dive-diver').style.left = pct + '%';
+    $('#dive-error').textContent = DIVE.error || '';
+    $('#dive-flash').innerHTML = DIVE.flash || '';
+    const locked = DIVE.phase !== 'prompt';
+    $('#dive-input').disabled = locked;
+    const btn = $('#dive-form').querySelector('button');
+    if (btn) btn.disabled = locked;
+    paintPips();
+  }
+  function pulseDepth(color) {
+    const fill = $('#dive-fill');
+    const diver = $('#dive-diver');
+    const score = $('#dive-score');
+    const pct = Math.max(0, Math.min(100, (DIVE.total / 700) * 100));
+    if (fill) { fill.style.background = color; fill.style.width = pct + '%'; }
+    if (score) { score.textContent = String(DIVE.total); score.style.color = color; }
+    if (diver) {
+      diver.style.left = pct + '%';
+      diver.classList.remove('plunge');
+      void diver.offsetWidth;
+      diver.classList.add('plunge');
+    }
+  }
+  function paintCountdown() {
+    const elNext = $('#dive-next');
+    if (!elNext || DIVE.phase !== 'summary') return;
+    const today = localDateKey();
+    if (DIVE.viewDate && today !== DIVE.viewDate) {
+      if (!diveRollover) {
+        diveRollover = true;
+        elNext.innerHTML = 'A new dive is ready. <button type="button" class="pill-btn" id="dive-again">Start today\'s dive</button>';
+        const again = $('#dive-again');
+        if (again) again.addEventListener('click', () => { diveRollover = false; inDive = false; openDaily(); });
+      }
+      return;
+    }
+    const left = msUntilMidnight();
+    const s = Math.max(0, Math.ceil(left / 1000));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    elNext.textContent = left <= 0 ? 'A new dive is ready.' : `Next dive in ${h}h ${pad(m)}m ${pad(sec)}s`;
+  }
+  function paintSummary(rec) {
+    const rank = rec.rank || diverRank(rec.total);
+    const badge = $('#dive-rank');
+    $('#dive-date').textContent = rec.date;
+    $('#dive-total').textContent = String(rec.total);
+    if (badge) {
+      badge.textContent = TIERS[rank - 1] || 'Plankton';
+      badge.style.background = TIER_COLORS[rank - 1];
+      badge.style.color = rankInk(rank);
+    }
+    const rows = rec.rows || [];
+    const counts = diveCounts(rows);
+    const strip = $('#dive-strip');
+    const dist = $('#dive-dist');
+    if (strip) {
+      strip.innerHTML = rows.map((r) => {
+        const missed = r.missed || !r.tier;
+        const c = missed ? '#5c6d82' : TIER_COLORS[r.tier - 1];
+        return `<i style="background:${c}"></i>`;
+      }).join('');
+    }
+    if (dist) {
+      const pills = [];
+      for (let t = 1; t <= 5; t++) {
+        if (!counts[t]) continue;
+        pills.push(`<span><i style="background:${TIER_COLORS[t - 1]}"></i>${counts[t]}</span>`);
+      }
+      if (counts[0]) pills.push('<span><i style="background:#5c6d82"></i>' + counts[0] + '</span>');
+      dist.innerHTML = pills.join('');
+    }
+    // Prompts stay. Names and point values stay off this screen, so a gold hit is only a color.
+    $('#dive-rows').innerHTML = rows.map((r) => {
+      const missed = r.missed || !r.tier;
+      const c = missed ? '#5c6d82' : TIER_COLORS[r.tier - 1];
+      return `<li><i style="background:${c}"></i><div><b>${esc(r.prompt)}</b><small style="color:${c}">${missed ? 'Missed' : 'Scored'}</small></div></li>`;
+    }).join('');
+    const paste = $('#dive-paste');
+    if (paste) paste.textContent = diveShareText(rec);
+    paintCountdown();
+  }
+  function ensureClock() {
+    clearInterval(diveClock);
+    diveClock = setInterval(() => {
+      if (!inDive || DIVE.phase !== 'summary') { clearInterval(diveClock); return; }
+      paintCountdown();
+    }, 1000);
+  }
+  function presentSummary(rec, celebrate) {
+    stopDiveTimers();
+    DIVE.phase = 'summary';
+    DIVE.viewDate = rec.date;
+    DIVE.shareRec = rec;
+    diveRollover = false;
+    const play = $('#dive-play');
+    const sum = $('#dive-summary');
+    if (play) play.classList.add('hidden');
+    if (sum) sum.classList.remove('hidden');
+    paintSummary(rec);
+    ensureClock();
+    if (celebrate) sfx.win();
+  }
+  function scheduleAdvance() {
+    clearTimeout(DIVE.gap);
+    DIVE.gap = setTimeout(() => {
+      if (!inDive) return;
+      if (DIVE.rows.length >= 7) presentSummary(persistDive(true), true);
+      else armPrompt();
+    }, 900);
+  }
+  function missCurrent() {
+    if (!inDive || DIVE.phase === 'summary' || DIVE.phase === 'gap') return;
+    const dive = DIVE.pack && DIVE.pack.dives[DIVE.index];
+    if (!dive) { presentSummary(persistDive(true), true); return; }
+    DIVE.phase = 'gap';
+    stopDiveTick();
+    DIVE.error = '';
+    DIVE.flash = '<span class="muted">Missed · 0 pts</span>';
+    DIVE.rows.push({ prompt: dive.prompt, name: '', key: '', tier: 0, points: 0, missed: true });
+    DIVE.index = DIVE.rows.length;
+    DIVE.startedAt = 0;
+    persistDive(false);
+    pulseDepth('#5c6d82');
+    paintDive();
+    scheduleAdvance();
+  }
+  function scoreCurrent(result) {
+    const dive = DIVE.pack.dives[DIVE.index];
+    DIVE.phase = 'gap';
+    stopDiveTick();
+    DIVE.error = '';
+    const color = TIER_COLORS[result.tier - 1] || TIER_COLORS[0];
+    DIVE.flash = `<b style="color:${color}">${esc(result.name)}</b> · +${result.points}`;
+    DIVE.rows.push({ prompt: dive.prompt, name: result.name, key: result.key, tier: result.tier, points: result.points, missed: false });
+    DIVE.used.add(result.key);
+    DIVE.total += result.points;
+    DIVE.index = DIVE.rows.length;
+    DIVE.startedAt = 0;
+    const input = $('#dive-input');
+    if (input) input.value = '';
+    persistDive(false);
+    pulseDepth(color);
+    paintDive();
+    sfx.good((result.tier - 1) / 4);
+    scheduleAdvance();
+  }
+  function startDiveTick() {
+    stopDiveTick();
+    DIVE.tick = setInterval(() => {
+      if (!inDive || DIVE.phase !== 'prompt') return;
+      paintTimer();
+      if (Date.now() >= DIVE.deadline) missCurrent();
+    }, 100);
+  }
+  function armPrompt() {
+    if (!inDive || !DIVE.pack) return;
+    const dive = DIVE.pack.dives[DIVE.index];
+    if (!dive) { presentSummary(persistDive(true), true); return; }
+    DIVE.phase = 'prompt';
+    DIVE.startedAt = Date.now();
+    DIVE.deadline = DIVE.startedAt + DIVE_MS;
+    DIVE.error = '';
+    DIVE.flash = '';
+    const input = $('#dive-input');
+    if (input) input.value = '';
+    persistDive(false);
+    paintDive();
+    paintTimer();
+    startDiveTick();
+    if (input) input.focus({ preventScroll: true });
+  }
+  function resumeDive(saved) {
+    DIVE.pack = buildDaily(saved.date);
+    DIVE.rows = Array.isArray(saved.rows) ? saved.rows.slice(0, 7) : [];
+    DIVE.used = new Set(Array.isArray(saved.used) ? saved.used : DIVE.rows.map((r) => r.key).filter(Boolean));
+    DIVE.total = DIVE.rows.reduce((s, r) => s + (r.points || 0), 0);
+    DIVE.index = DIVE.rows.length;
+    DIVE.error = '';
+    DIVE.flash = '';
+    if (DIVE.index >= 7) { presentSummary(persistDive(true), false); return; }
+    const started = Number(saved.startedAt) || 0;
+    if (started && Date.now() - started >= DIVE_MS) { DIVE.phase = 'prompt'; missCurrent(); return; }
+    if (started) {
+      DIVE.phase = 'prompt';
+      DIVE.startedAt = started;
+      DIVE.deadline = started + DIVE_MS;
+      const input = $('#dive-input');
+      if (input) input.value = '';
+      paintDive();
+      paintTimer();
+      startDiveTick();
+      if (input) input.focus({ preventScroll: true });
+      return;
+    }
+    armPrompt();
+  }
+  function startFresh(date) {
+    DIVE.pack = buildDaily(date);
+    DIVE.rows = [];
+    DIVE.used = new Set();
+    DIVE.total = 0;
+    DIVE.index = 0;
+    DIVE.error = '';
+    DIVE.flash = '';
+    const score = $('#dive-score');
+    if (score) score.style.color = '';
+    const fill = $('#dive-fill');
+    if (fill) fill.style.background = '#4de3ff';
+    armPrompt();
+  }
+  function openDaily() {
+    stopDiveTimers();
+    diveRollover = false;
+    const today = localDateKey();
+    const saved = loadDive(today);
+    inDive = true;
+    show('dive');
+    if (saved && saved.done) presentSummary(saved, false);
+    else if (saved) resumeDive(saved);
+    else startFresh(today);
+  }
+  function closeDive() {
+    inDive = false;
+    stopDiveTimers();
+    DIVE.phase = 'idle';
+    const input = $('#dive-input');
+    if (input && document.activeElement === input) input.blur();
+    draw();
+  }
+  function onDiveSubmit(e) {
+    e.preventDefault();
+    if (!inDive || DIVE.phase !== 'prompt' || !DIVE.pack) return;
+    if (Date.now() >= DIVE.deadline) { missCurrent(); return; }
+    const input = $('#dive-input');
+    const text = input.value.trim();
+    if (!text) return;
+    const judged = judgeDive(DIVE.pack.dives[DIVE.index], text, DIVE.used);
+    if (judged.error) {
+      DIVE.error = judged.error;
+      $('#dive-error').textContent = judged.error;
+      const form = $('#dive-form');
+      form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
+      sfx.bad();
+      return;
+    }
+    scoreCurrent(judged);
+  }
+  async function copyShare() {
+    const rec = DIVE.shareRec;
+    if (!rec) return;
+    const text = diveShareText(rec);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Result copied');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast('Result copied'); }
+      catch { toast(text); }
+      ta.remove();
+    }
+  }
+
   // ───────── controls ─────────
   el.name.value = cleanName(ls.get('yp-name') || '');
   if (el.name.value) ST.name = el.name.value;
@@ -1176,7 +1882,29 @@
     if (!ST.g) rememberName(n);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && el.modal.dataset.kind === 'name') closeNameEditor();
+    if (e.key === 'Escape' && el.modal.dataset.kind === 'name') { closeNameEditor(); return; }
+    if (e.key === 'Escape' && ST.chatOpen) setChatOpen(false);
+  });
+  $('#daily').addEventListener('click', openDaily);
+  $('#dive-leave').addEventListener('click', closeDive);
+  $('#dive-form').addEventListener('submit', onDiveSubmit);
+  $('#dive-input').addEventListener('input', () => {
+    if (!DIVE.error) return;
+    DIVE.error = '';
+    const err = $('#dive-error');
+    if (err) err.textContent = '';
+  });
+  $('#dive-share').addEventListener('click', copyShare);
+  $('#chat-toggle').addEventListener('click', () => setChatOpen(!ST.chatOpen));
+  $('#chat-close').addEventListener('click', () => setChatOpen(false));
+  $('#chat-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const input = $('#chat-input');
+    const v = input.value;
+    input.value = '';
+    submitChat(v);
+    if (ST.chatOpen) input.focus({ preventScroll: true });
   });
   const needChar = () => { if (ST.char) return false; toast('Pick your marauder first.'); $('#char-grid').scrollIntoView({ behavior: 'smooth', block: 'center' }); return true; };
   $('#char-grid').addEventListener('click', (e) => { const b = e.target.closest('.char:not(.locked)'); if (b) pickChar(b.dataset.c); });
@@ -1300,5 +2028,6 @@
 
   renderMute();
   draw();
-  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw, commit, fillFor, tierOf, rankRarity, people, findMatch, startGame, rename, APP_VERSION, SPIN_MS, SPIN_HOLD }; // layout and scoring checks only
+  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw, commit, fillFor, tierOf, rankRarity, people, findMatch, startGame, rename, APP_VERSION, SPIN_MS, SPIN_HOLD, buildDaily, judgeDive, diverRank }; // layout and scoring checks only
+  if (globalThis.__MM_TEST__) window.__mmDaily = { buildDaily, judgeDive, bucketCounts, diverRank, localDateKey, diveShareText, people, findMatch, normalizeTiers };
 })();
