@@ -17,7 +17,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v1.2';
+  const APP_VERSION = 'v1.3';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -829,7 +829,8 @@
 
     drawSeats(g, me);
 
-    el.used.innerHTML = (g.used || []).map((a) => `<span class="chip" style="background:${tc(a.t)}">${esc(a.n)}</span>`).join('');
+    // Names stay in g.used for repeat checks and sync. Don't paint a running history.
+    if (el.used) el.used.replaceChildren();
     el.gameNet.innerHTML = netLine();
 
     // Prefire: the box stays editable on other people's turns. The draft is never wiped
