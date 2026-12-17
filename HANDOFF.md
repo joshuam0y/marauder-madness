@@ -122,3 +122,4 @@ Open the page with `?debug` to get `window.__mm = { ST, draw, fillFor, tierOf, r
 - **Dive 7 is no longer "any student".** That let people just memorize the rarest names. All 7 dives are filtered prompts, each with exactly one gold name. The storage key was bumped to `yp-daily-v2`, which reset everyone's saved dive.
 - **Share text** is numbered (#1 = 2026-12-17) and ends with a link that opens today's dive (`…/#daily`). On phones the Share button opens the native share sheet.
 - **(v1.6) No auto-advance in Daily Dive.** After each answer (or a timeout) the player taps **Next dive** (or **See results** after dive 7). The next prompt's 20s timer starts only on that tap.
+- **Cache busting:** `index.html` loads `style.css`, `data.js`, `relay.js` and `game.js` with `?v=X.Y`. Whenever you bump `APP_VERSION`, bump these to match, or phones keep running the old files.
