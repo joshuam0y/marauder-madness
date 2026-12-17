@@ -110,3 +110,9 @@ Ideas if wanted:
 
 ## Layout testing
 Open the page with `?debug` to get `window.__mm = { ST, draw }`. You can then inject a fake game state, for example 10 players with long names, and check for overlaps without needing real phones.
+
+## Josh's decisions (2026-12-16)
+- Heart speed stays at **600 points per heart** (Krillion). Don't change it.
+- Typical game size is **6–10 players** (max 10). The layout is tested for 10 on small phones.
+- The game-over screen shows **only the winner**, rounds survived, and unlocks. No per-player stats.
+- **Grok will load the real names and rankings** when Josh sends them. Follow "NEXT STEP" above.
