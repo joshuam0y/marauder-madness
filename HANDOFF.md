@@ -101,7 +101,7 @@ Ideas if wanted:
 - Showing a running score or round history at game over
 
 ## Rules for agents working on this
-- **Never show a name's rarity to players.** No tier labels, point values, rarity colors, or lists of rare names. Rarity stays on the host, and only the hearts bar moving shows anything.
+- **Accepted names show in their Krillion tier color** (Josh asked for this on 2026-12-16). Never show tier names, point values, or lists of unsaid rare names. The colors are `TIER_COLORS` in `game.js`: Plankton #8fa3c4, Too Clever #ff9f43, Schooler #4de3ff, Rare #ff5252, Deep Cut #9d7bff, One in a Krillion #ffd166. They come from krillion.io's CSS, and its code confirms the 10/15/30/60/85/100 tier points.
 - The game is called **Marauder Madness** (the school mascot is the Marauders). The repo is `marauder-madness` (renamed from `yearbook-puffer` on 2026-12-16).
 - Keep the current puffer art (now wearing a pirate hat and eyepatch) and the visual style. Josh likes it.
 - Don't add autocomplete for names.

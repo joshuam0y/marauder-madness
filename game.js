@@ -16,6 +16,10 @@
   // Krillion-style scaling (best available info, see HANDOFF.md): 600 points per heart, max 5 hearts
   const BAR_MAX = 600;
   const HEART_CAP = 5;
+  // Krillion's tier colors (from krillion.io's stylesheet): Plankton, Too Clever, Schooler, Rare, Deep Cut, One in a Krillion
+  const TIER_COLORS = ['#8fa3c4', '#ff9f43', '#4de3ff', '#ff5252', '#9d7bff', '#ffd166'];
+  const tierOf = (r) => Math.max(0, Math.min(5, Math.round(r * 5)));
+  const tc = (t) => TIER_COLORS[t] || TIER_COLORS[0];
 
   // ───────── characters: unlocked by wins (saved on each phone). Cosmetic only. ─────────
   const CHARS = [
@@ -276,11 +280,11 @@
     if (m && m.ambiguous) return miss('More than one person by that name. Add a last name.');
     if (m) {
       if (h.usedKeys.has(m.key)) return miss(`${m.name} was already said!`);
-      h.usedKeys.add(m.key); g.used.push({ n: m.name });
+      h.usedKeys.add(m.key); g.used.push({ n: m.name, t: tierOf(m.rarity) });
       const p = g.pl[seat], gain = fillFor(m.rarity);
       p.bar += gain; let life = false;
       if (p.bar >= BAR_MAX) { if (p.lives < HEART_CAP) { p.bar -= BAR_MAX; p.lives++; life = true; } else p.bar = BAR_MAX; }
-      g.bonus = { n: (g.bonus ? g.bonus.n : 0) + 1, seat, name: m.name, life };
+      g.bonus = { n: (g.bonus ? g.bonus.n : 0) + 1, seat, name: m.name, life, t: tierOf(m.rarity) };
       g.turn = nextAlive(g, seat);
       const now = Date.now();
       if (h.end - now < FLOOR) h.end = now + FLOOR;
@@ -478,7 +482,7 @@
 
     drawSeats(g, me);
 
-    el.used.innerHTML = g.used.map((a) => `<span class="chip">${esc(a.n)}</span>`).join('');
+    el.used.innerHTML = g.used.map((a) => `<span class="chip" style="background:${tc(a.t)}">${esc(a.n)}</span>`).join('');
     el.gameNet.innerHTML = netLine();
 
     // whose turn
@@ -497,7 +501,7 @@
       seen.bonus = g.bonus.n; const b = g.bonus;
       if (b.life) sfx.life(); else sfx.good(0.5);
       bonusFx(b, b.seat === me);
-      say(`${b.seat === me ? 'You' : esc(g.pl[b.seat].name)}: <b>${esc(b.name)}</b> ✓${b.life ? ' <span class="pill t-life">+1 ❤️</span>' : ''}`);
+      say(`${b.seat === me ? 'You' : esc(g.pl[b.seat].name)}: <b class="tname" style="color:${tc(b.t)}">${esc(b.name)}</b> ✓${b.life ? ' <span class="pill t-life">+1 ❤️</span>' : ''}`);
       passFx();
     }
     if (g.miss && g.miss.n > seen.miss) {
