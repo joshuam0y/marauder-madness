@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v1.6';
+  const APP_VERSION = 'v1.7';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -422,11 +422,15 @@
     rows.forEach((r) => { out[r.tier] = r.count; });
     return out;
   }
-  function normalizeTiers(eligible, seed) {
+  // taken = people already gold on an earlier dive today. They can't be gold again, so each day has
+  // 7 different golds and a perfect 700 is always possible (names can't repeat).
+  function normalizeTiers(eligible, seed, taken) {
     const ranked = eligible.map((p) => ({ p, rank: p.baseRank, tie: hashSeed(seed + ':tie:' + p.key) }));
     ranked.sort((a, b) => (b.rank - a.rank) || (a.tie - b.tie));
-    const top = ranked[0].rank;
-    const tied = ranked.filter((d) => d.rank === top);
+    const free = taken ? ranked.filter((d) => !taken.has(d.p.key)) : ranked;
+    const pool = free.length ? free : ranked;
+    const top = pool[0].rank;
+    const tied = pool.filter((d) => d.rank === top);
     const pick = tied[hashSeed(seed + ':krill') % tied.length];
     const rest = ranked.filter((d) => d.p !== pick.p);
     const counts = bucketCounts(rest.length);
@@ -477,12 +481,15 @@
   }
   function buildDaily(dateKey) {
     const rules = pickRules(dateKey, 7);
+    const taken = new Set();
     const dives = rules.map((rule, i) => {
       const eligible = people.filter(rule.test);
+      const tiers = normalizeTiers(eligible, dateKey + ':' + rule.id, taken);
+      for (const [k, t] of tiers) if (t.tier === 5) taken.add(k);
       return {
         n: i + 1, prompt: rule.text, id: rule.id, final: false,
         keys: new Set(eligible.map((p) => p.key)),
-        tiers: normalizeTiers(eligible, dateKey + ':' + rule.id),
+        tiers,
       };
     });
     return { date: dateKey, dives };
