@@ -123,4 +123,3 @@ Open the page with `?debug` to get `window.__mm = { ST, draw, fillFor, tierOf, r
 - **Share text** is numbered (#1 = 2026-12-17) and ends with a link that opens today's dive (`…/#daily`). On phones the Share button opens the native share sheet.
 - **(v1.6) No auto-advance in Daily Dive.** After each answer (or a timeout) the player taps **Next dive** (or **See results** after dive 7). The next prompt's 20s timer starts only on that tap.
 - **Cache busting:** `index.html` loads `style.css`, `data.js`, `relay.js` and `game.js` with `?v=X.Y`. Whenever you bump `APP_VERSION`, bump these to match, or phones keep running the old files.
-- **(v1.7) A perfect 700 is always possible.** Each day has 7 different gold names: someone who is gold on an earlier dive can't be gold on a later one (`taken` in `buildDaily` / `normalizeTiers`). Before this, 304 of 365 days had a repeated gold. Checked over 365 days: 0 repeats.
