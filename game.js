@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v1.4';
+  const APP_VERSION = 'v1.5';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -323,18 +323,18 @@
   }
 
   // ───────── daily dive ─────────
-  // One scored solo run per local calendar day. Dives 1–6 retier a filtered rule;
-  // dive 7 is the normal 313 pool with one date-seeded gold name.
+  // One scored solo run per local calendar day. All 7 dives are filtered rules, each retiered
+  // with exactly one gold name. (Dive 7 used to be "any student", which let people just memorize the rarest names.)
   const DIVE_MS = 20000;
   const DIVE_POINTS = [0, 10, 30, 60, 85, 100];
   const DIVE_SQ = [null, '⬜', '🟦', '🟥', '🟪', '🟨'];
-  const DIVE_KEY = 'yp-daily';
+  const DIVE_KEY = 'yp-daily-v2'; // bumped 2026-12-17 to reset everyone's saved dive when dive 7 changed
   let inDive = false;
   let diveClock = 0;
   const DIVE = {
     phase: 'idle', pack: null, index: 0, used: new Set(), rows: [], total: 0,
     deadline: 0, startedAt: 0, error: '', flash: '', tick: 0, gap: 0,
-    viewDate: '', shareRec: null,
+    viewDate: '', shareRec: null, shown: 0, land: 0,
   };
 
   function hashSeed(str) {
@@ -442,7 +442,7 @@
     while (i < rest.length) { tiers.set(rest[i].p.key, { tier: 1, points: 10 }); i++; }
     return tiers;
   }
-  function pickSix(dateKey) {
+  function pickRules(dateKey, count) {
     const rng = mulberry32(hashSeed('pool:' + dateKey));
     const traits = seededShuffle(TRAIT_RULES.filter((r) => people.filter(r.test).length >= 12), rng);
     const letters = [];
@@ -466,17 +466,17 @@
       return false;
     };
     let wantTrait = rng() < 0.5;
-    while (picked.length < 6) {
+    while (picked.length < count) {
       const ok = wantTrait ? (takeTrait() || takeLetter()) : (takeLetter() || takeTrait());
       if (!ok) break;
       wantTrait = !wantTrait;
     }
-    while (picked.length < 6 && spare.length) picked.push(spare.pop());
-    while (picked.length < 6 && traits.length) picked.push(traits.pop());
+    while (picked.length < count && spare.length) picked.push(spare.pop());
+    while (picked.length < count && traits.length) picked.push(traits.pop());
     return picked;
   }
   function buildDaily(dateKey) {
-    const rules = pickSix(dateKey);
+    const rules = pickRules(dateKey, 7);
     const dives = rules.map((rule, i) => {
       const eligible = people.filter(rule.test);
       return {
@@ -485,9 +485,6 @@
         tiers: normalizeTiers(eligible, dateKey + ':' + rule.id),
       };
     });
-    const golds = people.filter((p) => p.krillion);
-    const gold = golds.length ? golds[hashSeed('gold:' + dateKey) % golds.length].key : '';
-    dives.push({ n: 7, prompt: 'Name any student from the grade', id: 'final', final: true, gold });
     return { date: dateKey, dives };
   }
   function diverRank(total) {
@@ -534,7 +531,15 @@
     for (let t = 1; t <= 5; t++) if (counts[t]) dist.push(DIVE_SQ[t] + '×' + counts[t]);
     if (counts[0]) dist.push('⬛×' + counts[0]);
     const rank = TIERS[(rec.rank || diverRank(rec.total)) - 1] || 'Plankton';
-    return `Marauder Madness Daily Dive — ${rec.date}\n${rec.total} depth · ${rank}\n${squares}\n${dist.join('  ')}`;
+    const hit = rows.filter((r) => !r.missed && r.tier).length;
+    const gold = rows.some((r) => r.tier === 5) ? ' · 🌟 struck gold' : '';
+    return `🤿 Marauder Madness Daily Dive #${diveNumber(rec.date)}\n${squares}\n${rec.total}m deep · ${rank} diver\n${hit}/7 found${gold}\n\nCan you dive deeper? ${DIVE_URL}`;
+  }
+  // Dive #1 is the day Daily Dive shipped. The link opens straight into today's dive.
+  const DIVE_URL = 'https://joshuam0y.github.io/marauder-madness/#daily';
+  function diveNumber(dateKey) {
+    const [y, m, d] = String(dateKey).split('-').map(Number);
+    return Math.max(1, Math.round((Date.UTC(y, m - 1, d) - Date.UTC(2026, 11, 17)) / 86400000) + 1);
   }
   function loadDive(date) {
     const all = ls.get(DIVE_KEY) || {};
@@ -1271,7 +1276,9 @@
     let feedFresh = false;
     if (g.bonus && g.bonus.n > seen.bonus) {
       seen.bonus = g.bonus.n; const b = g.bonus;
+      setTimeout(() => { if (ST.gainFx && Date.now() >= ST.gainFx.until) draw(); }, 1850);
       if (b.life) sfx.life(); else sfx.good(0.5);
+      ST.gainFx = { seat: b.seat, color: tc(b.t), until: Date.now() + 1800 };
       bonusFx(b, b.seat === me);
       passFx();
       feed = { kind: 'bonus' }; feedFresh = true;
@@ -1320,7 +1327,9 @@
     el.seats.innerHTML = g.pl.map((p, i) => {
       const { x, y } = seatPos(i, n, me);
       const hot = (g.phase === 'play' || g.phase === 'pop') && i === g.turn;
-      return `<div class="seat${hot ? ' hot' : ''}${p.out ? ' out' : ''}${i === me ? ' me' : ''}" style="left:${50 + x * 39}%;top:${50 + y * 37}%;--h:${p.hue};--bar:${Math.min(100, ((p.bar || 0) / BAR_MAX) * 100)}%">
+      // right after a correct answer the scorer's bar ring glows in the name's tier color (never a number)
+      const fx = ST.gainFx && ST.gainFx.seat === i && Date.now() < ST.gainFx.until ? ST.gainFx.color : '';
+      return `<div class="seat${hot ? ' hot' : ''}${p.out ? ' out' : ''}${i === me ? ' me' : ''}${fx ? ' gain' : ''}" style="left:${50 + x * 39}%;top:${50 + y * 37}%;--h:${p.hue};--bar:${Math.min(100, ((p.bar || 0) / BAR_MAX) * 100)}%${fx ? `;--ring:${fx}` : ''}">
         <div class="av"><span class="fr${charIdx(p.char)}">${p.out ? '💀' : charOf(p.char).icon}</span>${p.out ? '' : `<em class="hb">❤${p.lives}</em>`}</div>
         <div class="sname">${i === me ? `<button type="button" class="name-hit" data-rename aria-label="Change your name">${esc(p.name)}</button>` : esc(p.name)}</div>
       </div>`;
@@ -1555,7 +1564,7 @@
   // ───────── daily dive screen ─────────
   let diveRollover = false;
   function stopDiveTick() { clearInterval(DIVE.tick); DIVE.tick = 0; }
-  function stopDiveTimers() { stopDiveTick(); clearTimeout(DIVE.gap); clearInterval(diveClock); diveClock = 0; }
+  function stopDiveTimers() { stopDiveTick(); clearTimeout(DIVE.gap); hideDescent(); clearInterval(diveClock); diveClock = 0; }
   function paintPips() {
     const box = $('#dive-pips');
     if (!box || !DIVE.pack) return;
@@ -1590,8 +1599,8 @@
     if (!dive) return;
     $('#dive-count').textContent = `Dive ${Math.min(DIVE.index + 1, 7)} of 7`;
     $('#dive-prompt').textContent = dive.prompt;
-    $('#dive-score').textContent = String(DIVE.total);
-    const pct = Math.max(0, Math.min(100, (DIVE.total / 700) * 100));
+    $('#dive-score').textContent = String(DIVE.shown);
+    const pct = Math.max(0, Math.min(100, (DIVE.shown / 700) * 100));
     $('#dive-fill').style.width = pct + '%';
     $('#dive-diver').style.left = pct + '%';
     $('#dive-error').textContent = DIVE.error || '';
@@ -1606,9 +1615,9 @@
     const fill = $('#dive-fill');
     const diver = $('#dive-diver');
     const score = $('#dive-score');
-    const pct = Math.max(0, Math.min(100, (DIVE.total / 700) * 100));
+    const pct = Math.max(0, Math.min(100, (DIVE.shown / 700) * 100));
     if (fill) { fill.style.background = color; fill.style.width = pct + '%'; }
-    if (score) { score.textContent = String(DIVE.total); score.style.color = color; }
+    if (score) { score.textContent = String(DIVE.shown); score.style.color = color; }
     if (diver) {
       diver.style.left = pct + '%';
       diver.classList.remove('plunge');
@@ -1698,13 +1707,57 @@
     ensureClock();
     if (celebrate) sfx.win();
   }
-  function scheduleAdvance() {
+  function scheduleAdvance(ms) {
     clearTimeout(DIVE.gap);
     DIVE.gap = setTimeout(() => {
       if (!inDive) return;
+      hideDescent();
       if (DIVE.rows.length >= 7) presentSummary(persistDive(true), true);
       else armPrompt();
-    }, 900);
+    }, ms || 900);
+  }
+  // After a correct answer the diver sinks through the five tier bands and stops at the
+  // answer's band. The points appear only when it lands; until then the name's color is the only hint.
+  function hideDescent() {
+    clearTimeout(DIVE.land);
+    const box = $('#dive-descent');
+    if (box) box.classList.add('hidden');
+  }
+  function runDescent(result, color, onLand) {
+    const box = $('#dive-descent');
+    if (!box) { onLand(); return 0; }
+    const t = Math.max(1, Math.min(5, result.tier));
+    const ms = 450 + t * 320;
+    const nameEl = $('#descent-name');
+    nameEl.className = 'descent-name';
+    nameEl.style.removeProperty('--c');
+    nameEl.innerHTML = `<b>${esc(result.name)}</b>`;
+    const pts = $('#descent-pts');
+    pts.textContent = ''; pts.className = 'descent-pts';
+    const bands = $$('#dive-descent .band');
+    bands.forEach((b, i) => { b.className = 'band'; b.style.setProperty('--c', TIER_COLORS[i]); });
+    const diver = $('#descent-diver');
+    diver.style.transition = 'none'; diver.style.top = '-8%';
+    box.classList.remove('hidden');
+    box.classList.toggle('gold', t === 5);
+    box.classList.remove('landed');
+    void diver.offsetWidth;
+    diver.style.transition = `top ${ms}ms cubic-bezier(.45,.05,.55,.95)`;
+    diver.style.top = ((t - 0.5) / 5) * 100 + '%';
+    bands.forEach((b, i) => { if (i < t) setTimeout(() => b.classList.add('lit'), (ms * (i + 0.3)) / t); });
+    DIVE.land = setTimeout(() => {
+      if (!inDive) return;
+      bands[t - 1].classList.add('land');
+      nameEl.style.setProperty('--c', color);
+      nameEl.classList.add('pop');
+      box.style.setProperty('--c', color);
+      box.classList.add('landed');
+      pts.textContent = `+${result.points} m`;
+      pts.style.color = color;
+      pts.classList.add('show');
+      onLand();
+    }, ms);
+    return ms;
   }
   function missCurrent() {
     if (!inDive || DIVE.phase === 'summary' || DIVE.phase === 'gap') return;
@@ -1713,7 +1766,7 @@
     DIVE.phase = 'gap';
     stopDiveTick();
     DIVE.error = '';
-    DIVE.flash = '<span class="muted">Missed · 0 pts</span>';
+    DIVE.flash = '<span class="muted">Missed</span>';
     DIVE.rows.push({ prompt: dive.prompt, name: '', key: '', tier: 0, points: 0, missed: true });
     DIVE.index = DIVE.rows.length;
     DIVE.startedAt = 0;
@@ -1728,7 +1781,7 @@
     stopDiveTick();
     DIVE.error = '';
     const color = TIER_COLORS[result.tier - 1] || TIER_COLORS[0];
-    DIVE.flash = `<b style="color:${color}">${esc(result.name)}</b> · +${result.points}`;
+    DIVE.flash = '';
     DIVE.rows.push({ prompt: dive.prompt, name: result.name, key: result.key, tier: result.tier, points: result.points, missed: false });
     DIVE.used.add(result.key);
     DIVE.total += result.points;
@@ -1737,10 +1790,14 @@
     const input = $('#dive-input');
     if (input) input.value = '';
     persistDive(false);
-    pulseDepth(color);
     paintDive();
-    sfx.good((result.tier - 1) / 4);
-    scheduleAdvance();
+    const ms = runDescent(result, color, () => {
+      DIVE.shown = DIVE.total;
+      pulseDepth(color);
+      sfx.good((result.tier - 1) / 4);
+      if (result.tier === 5) buzz([40, 40, 120]);
+    });
+    scheduleAdvance(ms + 1300);
   }
   function startDiveTick() {
     stopDiveTick();
@@ -1772,6 +1829,7 @@
     DIVE.rows = Array.isArray(saved.rows) ? saved.rows.slice(0, 7) : [];
     DIVE.used = new Set(Array.isArray(saved.used) ? saved.used : DIVE.rows.map((r) => r.key).filter(Boolean));
     DIVE.total = DIVE.rows.reduce((s, r) => s + (r.points || 0), 0);
+    DIVE.shown = DIVE.total;
     DIVE.index = DIVE.rows.length;
     DIVE.error = '';
     DIVE.flash = '';
@@ -1797,6 +1855,7 @@
     DIVE.rows = [];
     DIVE.used = new Set();
     DIVE.total = 0;
+    DIVE.shown = 0;
     DIVE.index = 0;
     DIVE.error = '';
     DIVE.flash = '';
@@ -1847,6 +1906,9 @@
     const rec = DIVE.shareRec;
     if (!rec) return;
     const text = diveShareText(rec);
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
     try {
       await navigator.clipboard.writeText(text);
       toast('Result copied');
@@ -2021,7 +2083,8 @@
 
   // an invite link (…#ABCD) fills the code in, and joins if we already know your name
   const linkCode = (location.hash || '').replace('#', '').toUpperCase();
-  if (/^[A-Z]{4}$/.test(linkCode)) {
+  if (linkCode === 'DAILY') { history.replaceState(null, '', location.pathname + location.search); openDaily(); }
+  else if (/^[A-Z]{4}$/.test(linkCode)) {
     el.code.value = linkCode;
     if (el.name.value.trim() && ST.char) join(linkCode); else if (!ST.char) toast(`Pick your marauder, then tap Join for room ${linkCode}`); else { el.name.focus(); toast(`Type your name, then tap Join for room ${linkCode}`); }
   }

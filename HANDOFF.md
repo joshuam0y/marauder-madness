@@ -116,3 +116,8 @@ Open the page with `?debug` to get `window.__mm = { ST, draw, fillFor, tierOf, r
 - Typical game size is **6–10 players** (max 10). The layout is tested for 10 on small phones.
 - The game-over screen shows **only the winner**, rounds survived, and unlocks. No per-player stats.
 - The real 313-name roster is in `data.js`. Each game rolls one One in a Krillion from the names scored 5. See "Roster" above.
+
+## Josh's decisions (2026-12-17, v1.5)
+- **Never show points immediately.** In Daily Dive, points appear only at the end of the descent: a ship ⛵ sinks through the 5 tier bands, stops at the answer's band, the name's tier color pops in, then "+N m" shows. The depth counter updates only on landing. In Puffer Party, never show points at all: only the tier color (name and a ring glow on the scorer's bar ring) and the bar.
+- **Dive 7 is no longer "any student".** That let people just memorize the rarest names. All 7 dives are filtered prompts, each with exactly one gold name. The storage key was bumped to `yp-daily-v2`, which reset everyone's saved dive.
+- **Share text** is numbered (#1 = 2026-12-17) and ends with a link that opens today's dive (`…/#daily`). On phones the Share button opens the native share sheet.

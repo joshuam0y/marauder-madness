@@ -219,6 +219,14 @@
         </form>
         <p id="dive-error" class="dive-error bad" aria-live="assertive"></p>
         <p id="dive-flash" class="dive-flash" aria-live="polite"></p>
+        <div id="dive-descent" class="descent hidden" aria-live="polite">
+          <p class="descent-name" id="descent-name"></p>
+          <div class="descent-col" aria-hidden="true">
+            <div class="band"></div><div class="band"></div><div class="band"></div><div class="band"></div><div class="band"></div>
+            <div class="descent-diver" id="descent-diver">⛵</div>
+          </div>
+          <p class="descent-pts" id="descent-pts"></p>
+        </div>
       </div>
 
       <div id="dive-summary" class="hidden">
@@ -230,7 +238,7 @@
           <div id="dive-dist" class="dive-dist" aria-label="Answer distribution"></div>
           <ol id="dive-rows" class="dive-rows"></ol>
           <pre id="dive-paste" class="dive-paste" aria-label="Share message"></pre>
-          <button type="button" class="big" id="dive-share">Copy share result</button>
+          <button type="button" class="big" id="dive-share">Share result</button>
           <p class="hint center" id="dive-next"></p>
         </div>
       </div>
