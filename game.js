@@ -6,6 +6,7 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const DATA = window.YEARBOOK || { people: [], categories: {} };
+  const CUSTOM_ALIASES = window.CUSTOM_ALIASES || {};
 
   const NS = 'ybpf';
   const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -17,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v1.2';
+  const APP_VERSION = 'v1.3';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -84,8 +85,7 @@
     if ((ca !== a || cb !== b) && ca.length >= 3 && cb.length >= 3) d = Math.min(d, dlev(ca, cb));
     return d;
   }
-  const commonPrefix = (a, b) => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
-  // nickname → the formal first names it can stand in for. Also used to keep bare "will" / "william" ambiguous together.
+  // nickname → the formal first names it can stand in for. A bare first name is not accepted.
   const NICK_OF = new Map();
   function addNicks(formal, nicks) {
     for (const n of [formal, ...nicks]) {
@@ -216,6 +216,24 @@
     return out;
   })();
   const categories = people.length ? [{ name: PROMPT, answers: people }] : [];
+  // Normalized alias strings for each canonical person. "Doban" and "Matt Doban" both point at Matthew Doban.
+  const ALIAS_FORMS = new Map();
+  {
+    const byKey = new Map(people.map((p) => [p.key, p]));
+    for (const [canon, list] of Object.entries(CUSTOM_ALIASES)) {
+      const p = byKey.get(norm(canon));
+      if (!p || !Array.isArray(list)) continue;
+      const keys = [];
+      const seen = new Set();
+      for (const a of list) {
+        const k = norm(a);
+        if (!k || k === p.key || seen.has(k)) continue;
+        seen.add(k);
+        keys.push(k);
+      }
+      if (keys.length) ALIAS_FORMS.set(p.key, keys);
+    }
+  }
 
   function tier(r) {
     if (r < 0.25) return { label: 'Common', cls: 't-common' };
@@ -228,24 +246,35 @@
   const fillFor = (r) => { const x = Math.max(0, Math.min(1, r)) * (FILL.length - 1), i = Math.min(Math.floor(x), FILL.length - 2); return Math.round(FILL[i] + (FILL[i + 1] - FILL[i]) * (x - i)); };
 
   // A query matches a name when its words are a contiguous run of that name's words
-  // ("De Oliveira", "Tonomura-MacDonald", "Par Vicente"). Hyphens and apostrophes count as spaces.
+  // ("De Oliveira", "Tonomura-MacDonald", "Par Vicente"), or of one of that person's aliases.
+  // Hyphens and apostrophes count as spaces.
+  function isSpan(qt, tokens) {
+    if (qt.length > tokens.length) return false;
+    for (let i = 0; i <= tokens.length - qt.length; i++) {
+      if (qt.every((w, k) => tokens[i + k] === w)) return true;
+    }
+    return false;
+  }
+  function formKeys(p) {
+    const extra = ALIAS_FORMS.get(p.key);
+    return extra ? [p.key, ...extra] : [p.key];
+  }
   const spans = (q, pool) => {
     const qt = q.split(' ');
-    return pool.filter((p) => {
-      const t = p.key.split(' ');
-      for (let i = 0; i <= t.length - qt.length; i++) {
-        if (qt.every((w, k) => t[i + k] === w)) return true;
-      }
-      return false;
-    });
+    return pool.filter((p) => formKeys(p).some((k) => isSpan(qt, k.split(' '))));
   };
-  function firstNameGroup(q, pool) {
-    return pool.filter((p) => sameFirst(q, p.key.split(' ')[0]));
+  function bestAlign(qTokens, p) {
+    let c = INF;
+    for (const k of formKeys(p)) {
+      const d = alignCost(qTokens, k.split(' '));
+      if (d < c) c = d;
+    }
+    return c;
   }
   function tokenFuzzy(qTokens, pool) {
     let best = [], bestC = INF;
     for (const p of pool) {
-      const c = alignCost(qTokens, p.key.split(' '));
+      const c = bestAlign(qTokens, p);
       if (c >= INF) continue;
       if (c < bestC) { bestC = c; best = [p]; }
       else if (c === bestC) best.push(p);
@@ -254,35 +283,17 @@
     if (best.length > 1) return { ambiguous: true };
     return best[0];
   }
-  function singleFuzzy(q, pool) {
-    if (q.length < 4) return null;
-    const tol = q.length <= 5 ? 1 : 2;
-    const scored = [];
-    for (const p of pool) {
-      let d = INF, tok = '';
-      for (const t of p.key.split(' ')) {
-        const dist = wordDist(q, t);
-        if (dist < d) { d = dist; tok = t; }
-      }
-      if (d > tol) continue;
-      // Two edits must still look like the same word. "batman" is 2 from "nathan" and is not a name.
-      if (d >= 2 && commonPrefix(q, tok) < 2 && commonPrefix(collapse(q), collapse(tok)) < 2) continue;
-      scored.push({ p, d });
-    }
-    if (!scored.length) return null;
-    scored.sort((a, b) => a.d - b.d);
-    const bestD = scored[0].d;
-    const winners = scored.filter((s) => s.d === bestD);
-    if (winners.length > 1) return bestD <= 1 ? { ambiguous: true } : null;
-    return winners[0].p;
-  }
   function fullFuzzy(q, pool) {
     if (q.length < 4) return null;
     let best = null, bestD = INF, tied = false;
     for (const p of pool) {
-      const tol = Math.min(4, Math.max(1, Math.floor(Math.max(q.length, p.key.length) / 4)));
-      const d = wordDist(q, p.key);
-      if (d > tol) continue;
+      let d = INF;
+      for (const key of formKeys(p)) {
+        const tol = Math.min(4, Math.max(1, Math.floor(Math.max(q.length, key.length) / 4)));
+        const dist = wordDist(q, key);
+        if (dist <= tol && dist < d) d = dist;
+      }
+      if (d >= INF) continue;
       if (d < bestD) { bestD = d; best = p; tied = false; }
       else if (d === bestD) tied = true;
     }
@@ -290,26 +301,23 @@
   }
   function findMatch(input, pool) {
     const q = norm(input); if (!q) return null;
-    let hit = pool.filter((p) => p.key === q);
+    const qTokens = q.split(' ');
+    // One word never counts, except the alias "doban" → Matthew Doban.
+    if (qTokens.length < 2) {
+      if (q === 'doban') {
+        const p = pool.find((x) => x.key === 'matthew doban');
+        return p || null;
+      }
+      return { needFullName: true };
+    }
+    let hit = pool.filter((p) => formKeys(p).includes(q));
     if (hit.length === 1) return hit[0];
     if (hit.length > 1) return { ambiguous: true };
-    // Bare first names: "will" and "william" share a nickname cluster, so either one is ambiguous when several people are in it.
-    if (!q.includes(' ')) {
-      hit = firstNameGroup(q, pool);
-      if (hit.length === 1) return hit[0];
-      if (hit.length > 1) return { ambiguous: true };
-    }
     hit = spans(q, pool);
     if (hit.length === 1) return hit[0];
     if (hit.length > 1) return { ambiguous: true };
-    const qTokens = q.split(' ');
-    if (qTokens.length >= 2) {
-      const tm = tokenFuzzy(qTokens, pool);
-      if (tm) return tm;
-    } else if (q.length >= 4) {
-      const sm = singleFuzzy(q, pool);
-      if (sm) return sm;
-    }
+    const tm = tokenFuzzy(qTokens, pool);
+    if (tm) return tm;
     return fullFuzzy(q, pool);
   }
 
@@ -491,8 +499,9 @@
     text = text.trim(); if (!text) return '';
     const miss = (msg) => { g.miss = { n: (g.miss ? g.miss.n : 0) + 1, seat, text, msg }; g.v++; commit(); return ''; };
     const m = findMatch(text, h.cat.answers);
+    if (m && m.needFullName) return miss('Need first & last name!');
     if (m && m.ambiguous) return miss('More than one person by that name. Add a last name.');
-    if (m) {
+    if (m && m.key) {
       if (h.usedKeys.has(m.key)) return miss(`${m.name} was already said!`);
       h.usedKeys.add(m.key); g.used.push({ n: m.name, t: tierOf(m.rarity) });
       const p = g.pl[seat], gain = fillFor(m.rarity);
@@ -505,7 +514,8 @@
       g.v++; commit(); return '';
     }
     const pm = findMatch(text, people);
-    return miss(pm && !pm.ambiguous ? `${pm.name} isn't on the list for this one.` : `"${text}" isn't in the yearbook.`);
+    if (pm && pm.needFullName) return miss('Need first & last name!');
+    return miss(pm && pm.key ? `${pm.name} isn't on the list for this one.` : `"${text}" isn't in the yearbook.`);
   }
   function pop(now) {
     const g = ST.g, h = ST.h, victim = g.pl[g.turn];
@@ -829,7 +839,8 @@
 
     drawSeats(g, me);
 
-    el.used.innerHTML = (g.used || []).map((a) => `<span class="chip" style="background:${tc(a.t)}">${esc(a.n)}</span>`).join('');
+    // Names stay in g.used for repeat checks and sync. Don't paint a running history.
+    if (el.used) el.used.replaceChildren();
     el.gameNet.innerHTML = netLine();
 
     // Prefire: the box stays editable on other people's turns. The draft is never wiped
