@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v1.8';
+  const APP_VERSION = 'v1.9';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -1676,15 +1676,35 @@
       if (counts[0]) pills.push('<span><i style="background:#5c6d82"></i>' + counts[0] + '</span>');
       dist.innerHTML = pills.join('');
     }
-    // Prompts stay. Names and point values stay off this screen, so a gold hit is only a color.
-    $('#dive-rows').innerHTML = rows.map((r) => {
+    // Each prompt with the name you gave, in its tier color. Tap a row to drop down every
+    // answer for that prompt, grouped by color, with yours filled in (Josh, 2026-12-17).
+    const lists = answerLists(rec);
+    $('#dive-rows').innerHTML = rows.map((r, i) => {
       const missed = r.missed || !r.tier;
       const c = missed ? '#5c6d82' : TIER_COLORS[r.tier - 1];
-      return `<li><i style="background:${c}"></i><div><b>${esc(r.prompt)}</b><small style="color:${c}">${missed ? 'Missed' : 'Scored'}</small></div></li>`;
+      return `<li><details><summary><i style="background:${c}"></i><div><b>${esc(r.prompt)}</b><small style="color:${c}">${missed ? 'Missed' : esc(r.name || 'Scored') + ' · ' + (TIERS[r.tier - 1] || '') + ' · ' + (r.points || 0) + ' m'}</small></div><span class="chev">▾</span></summary>${lists[i] || ''}</details></li>`;
     }).join('');
     const paste = $('#dive-paste');
     if (paste) paste.textContent = diveShareText(rec);
     paintCountdown();
+  }
+  // Full answer list per prompt for the end screen only, so it never spoils a run in progress.
+  function answerLists(rec) {
+    const pack = buildDaily(rec.date);
+    const names = new Map(people.map((p) => [p.key, p.name]));
+    const rows = rec.rows || [];
+    return pack.dives.map((d, i) => {
+      const mine = rows[i] && !rows[i].missed ? rows[i].key : '';
+      const groups = [[], [], [], [], [], []];
+      for (const [k, t] of d.tiers) groups[t.tier].push(k);
+      const body = [5, 4, 3, 2, 1].filter((t) => groups[t].length).map((t) => {
+        const list = groups[t].map((k) => names.get(k) || k).sort((a, b) => a.localeCompare(b));
+        const mineName = mine && groups[t].includes(mine) ? names.get(mine) : '';
+        const html = list.map((n) => `<span${n === mineName ? ' class="mine"' : ''}>${esc(n)}</span>`).join('');
+        return `<div class="ans-group" style="--c:${TIER_COLORS[t - 1]}"><em>${TIERS[t - 1]} · ${DIVE_POINTS[t]} m · ${list.length} ${list.length === 1 ? 'person' : 'people'}</em><p>${html}</p></div>`;
+      }).join('');
+      return `<div class="ans-list">${body}</div>`;
+    });
   }
   function ensureClock() {
     clearInterval(diveClock);

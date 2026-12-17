@@ -504,3 +504,18 @@ select option { color: #000; }
 .descent.landed .descent-diver { animation: none; }
 
 .descent-next { width: min(260px, 70vw); margin-top: 4px; animation: descent-in 0.25s ease; }
+
+/* daily dive end screen: each answer row drops down the full list for that prompt */
+.dive-rows li { display: block; }
+.dive-rows details { background: rgba(0, 0, 0, 0.18); border-radius: 10px; padding: 8px 10px; }
+.dive-rows summary { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; list-style: none; }
+.dive-rows summary::-webkit-details-marker { display: none; }
+.dive-rows summary > div { flex: 1; }
+.dive-rows .chev { color: var(--muted); transition: transform 0.2s; margin-top: 2px; }
+.dive-rows details[open] .chev { transform: rotate(180deg); }
+.ans-list { margin-top: 4px; padding-left: 22px; }
+.ans-group { margin-top: 8px; }
+.ans-group em { display: block; font-style: normal; font-weight: 800; font-size: 0.72rem; color: var(--c); letter-spacing: 0.04em; }
+.ans-group p { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.ans-group span { font-size: 0.78rem; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--c); color: var(--c); }
+.ans-group span.mine { background: var(--c); color: #061423; font-weight: 800; }
