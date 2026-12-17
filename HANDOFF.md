@@ -14,7 +14,7 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 - Whoever holds the puffer types a classmate's name. A valid answer passes the puffer to the next player around the circle.
 - The fuse is hidden, random, and shared by the whole room: Short is 8–20s, Normal 10–30s, Long 20–45s. When the puffer reaches you, the fuse is bumped up to at least 8 seconds if less is left.
 - If the puffer pops while you hold it, you lose a heart. Everyone starts with 2 (the host can pick 1–3).
-- **Rarer person = more bar fill.** The most well-known person gives +12 and the rarest gives +45. A full bar (100) earns a heart.
+- **Rarer person = more bar fill.** Plankton gives 10 points and One in a Krillion gives 100. A full bar (600) earns a heart, up to 5.
 - Names can't repeat within a round. The used list resets each new round.
 - Last player alive wins.
 - Typos are forgiven (Levenshtein matching), and a unique first or last name alone works. There is deliberately no autocomplete, because it would make the game too easy.
@@ -44,18 +44,17 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 
 ## data.js format
 
-Josh and 2 friends each rank every person **0–5 (5 = rarest)**:
+Josh and 2 friends each rank every person **1–5 (1 = most common, 5 = rarest)**:
 
 | Rank | Name | Points |
 |---|---|---|
-| 0 | Plankton | 10 |
-| 1 | Too Clever | 15 |
+| 1 | Plankton | 10 |
 | 2 | Schooler | 30 |
 | 3 | Rare | 60 |
 | 4 | Deep Cut | 85 |
 | 5 | One in a Krillion | 100 |
 
-The tier points are Krillion's own (Josh sent the table on 2026-12-16).
+These five point values are unchanged from Krillion's table (Josh sent it on 2026-12-16).
 
 **600 points = +1 heart, with a cap of 5 hearts.** Everyone starts with 2. These are `FILL`, `BAR_MAX`, and `HEART_CAP` in `game.js`. The 600 and the cap come from fan sources (krillion.mom/guides/rare-answers-hearts/ and pufferparty.wiki), not an official rule.
 
@@ -71,16 +70,11 @@ window.YEARBOOK = {
 ```
 (Older formats still work: `tiers: { "Plankton": [...] }`, a plain `people` list ordered common → rare, or `{ name, rarity: 0-100 }` entries.)
 
-## NEXT STEP: load the real names (waiting on Josh)
+## Roster
 
-Josh will provide the full yearbook name list. Josh and 2 friends will each rank how well-known every person is.
+`data.js` is the real class: 313 names, `sample: false`, ranks already averaged on the 1–5 scale. Full names stay in the repo; Josh decided that on 2026-12-16.
 
-1. Put the three 0–5 rankings into `ranks` as `[josh, friend1, friend2]`. The game averages them. Flag anyone whose three numbers are 2 or more apart.
-2. **Show Josh the averaged ranks and the flagged disagreements, and get approval before committing.**
-3. Set `sample: false` in `data.js`.
-4. Commit and push to `main`. GitHub Pages redeploys in about a minute.
-
-**Names:** use full names. Josh decided this on 2026-12-16, knowing the repo is public.
+Every name scored **5** is in the One in a Krillion pool. `startGame` calls `rollKrillion` and picks exactly one of them for that game (r = 1, 100 points, gold `#ffd166`). The other pool names play that game as Deep Cut (r = 0.75, 85 points, purple `#9d7bff`). The next game rolls again. The pick is host-only (`ST.h.krillion`) and is not part of the room state. Nobody outside the pool is ranked above 4.33, so only the chosen name can show gold or score 100. Game over still shows only the winner, rounds survived, and unlocks.
 
 ## Status
 
@@ -101,7 +95,7 @@ Ideas if wanted:
 - Showing a running score or round history at game over
 
 ## Rules for agents working on this
-- **Accepted names show in their Krillion tier color** (Josh asked for this on 2026-12-16). Never show tier names, point values, or lists of unsaid rare names. The colors are `TIER_COLORS` in `game.js`: Plankton #8fa3c4, Too Clever #ff9f43, Schooler #4de3ff, Rare #ff5252, Deep Cut #9d7bff, One in a Krillion #ffd166. They come from krillion.io's CSS, and its code confirms the 10/15/30/60/85/100 tier points.
+- **Accepted names show in their tier color** (Josh asked for this on 2026-12-16). Never show tier names, point values, or lists of unsaid rare names. The colors are `TIER_COLORS` in `game.js`: Plankton #8fa3c4, Schooler #4de3ff, Rare #ff5252, Deep Cut #9d7bff, One in a Krillion #ffd166. They come from krillion.io's CSS. Points are 10/30/60/85/100.
 - The game is called **Marauder Madness** (the school mascot is the Marauders). The repo is `marauder-madness` (renamed from `yearbook-puffer` on 2026-12-16).
 - Keep the current puffer art (now wearing a pirate hat and eyepatch) and the visual style. Josh likes it.
 - Don't add autocomplete for names.
@@ -109,10 +103,10 @@ Ideas if wanted:
 - Test on a phone-sized viewport (about 390×844).
 
 ## Layout testing
-Open the page with `?debug` to get `window.__mm = { ST, draw }`. You can then inject a fake game state, for example 10 players with long names, and check for overlaps without needing real phones.
+Open the page with `?debug` to get `window.__mm = { ST, draw, fillFor, tierOf, rankRarity, people, findMatch, startGame }`. You can then inject a fake game state, for example 10 players with long names, and check for overlaps without needing real phones. `fillFor(rankRarity(n) / 100)` is the bar fill for a 1–5 rank (or an average).
 
 ## Josh's decisions (2026-12-16)
 - Heart speed stays at **600 points per heart** (Krillion). Don't change it.
 - Typical game size is **6–10 players** (max 10). The layout is tested for 10 on small phones.
 - The game-over screen shows **only the winner**, rounds survived, and unlocks. No per-player stats.
-- **Grok will load the real names and rankings** when Josh sends them. Follow "NEXT STEP" above.
+- The real 313-name roster is in `data.js`. Each game rolls one One in a Krillion from the names scored 5. See "Roster" above.
