@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v2.2';
+  const APP_VERSION = 'v2.3';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -764,8 +764,10 @@
       return;
     }
     const screen = el.screens[current];
+    const actions = screen && screen.querySelector('.top-actions');
     const header = screen && screen.querySelector('.topbar');
-    if (header && root.previousElementSibling !== header) header.after(root);
+    if (actions) { if (actions.firstElementChild !== root) actions.prepend(root); }
+    else if (header && root.previousElementSibling !== header) header.after(root);
     applyChatPanel();
   }
   function submitChat(raw) {
@@ -2304,7 +2306,7 @@
     if (ST.g.phase === 'lobby' && i !== hostSeatOf(ST.g)) { drop(i); send({ t: 'seat', tok: t, seat: -1 }); }
   });
   // in-page dropdowns instead of the phone/desktop native pickers (the hidden <select> keeps the value)
-  const closeDropdowns = () => $$('.dd.open').forEach((d) => { d.classList.remove('open'); d.querySelector('.dd-menu').classList.add('hidden'); });
+  const closeDropdowns = () => $$('.dd.open').forEach((d) => { d.classList.remove('open', 'up'); d.querySelector('.dd-menu').classList.add('hidden'); });
   function fancySelect(sel) {
     const wrap = document.createElement('div'), btn = document.createElement('button'), menu = document.createElement('div');
     wrap.className = 'dd'; btn.type = 'button'; btn.className = 'dd-btn'; menu.className = 'dd-menu hidden'; menu.setAttribute('role', 'listbox');
@@ -2316,7 +2318,12 @@
     btn.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
       const opening = !wrap.classList.contains('open'); closeDropdowns();
-      if (opening) { sync(); wrap.classList.add('open'); menu.classList.remove('hidden'); }
+      if (opening) {
+        sync(); wrap.classList.add('open'); menu.classList.remove('hidden');
+        const box = (wrap.closest('.screen-body') || document.documentElement).getBoundingClientRect();
+        const m = menu.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+        if (m.bottom > Math.min(box.bottom, innerHeight) && w.top - m.height - 6 > box.top) wrap.classList.add('up');
+      }
     });
     menu.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();

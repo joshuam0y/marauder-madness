@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2.2">
+  <link rel="stylesheet" href="style.css?v=2.3">
 </head>
 <body>
   <p id="app-version" class="app-version"></p>
@@ -79,6 +79,7 @@
           <button class="icon leave" aria-label="Leave room">✕</button>
         </div>
       </header>
+      <div class="screen-body">
       <div class="code-card">
         <span>Room code</span>
         <b id="lobby-code">····</b>
@@ -107,6 +108,7 @@
         </label>
       </div>
       <p class="hint center" id="lobby-opts"></p>
+      </div>
 
       <button id="start" class="big">Start game</button>
       <p class="hint center" id="lobby-wait">Waiting for the host to start…</p>
@@ -287,8 +289,8 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="data.js?v=2.2"></script>
-  <script src="relay.js?v=2.2"></script>
-  <script src="game.js?v=2.2"></script>
+  <script src="data.js?v=2.3"></script>
+  <script src="relay.js?v=2.3"></script>
+  <script src="game.js?v=2.3"></script>
 </body>
 </html>

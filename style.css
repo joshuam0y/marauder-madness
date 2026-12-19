@@ -136,7 +136,7 @@ input::placeholder { color: #7f9ab3; }
 .seat.me .name-hit { color: var(--accent); }
 .name-edit { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .name-edit input { width: 100%; text-align: center; font-weight: 700; }
-.top-actions { display: flex; gap: 6px; }
+.top-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .icon { width: 38px; height: 38px; border-radius: 50%; background: var(--card); color: var(--text); font-size: 1rem; }
 
 /* ───────── lobby ───────── */
@@ -191,6 +191,7 @@ select option { color: #000; }
   font-size: 1.05rem; font-weight: 700; text-align: left; border: 2px solid transparent;
 }
 .dd.open .dd-btn { border-color: var(--accent); }
+.dd.up .dd-menu { top: auto; bottom: calc(100% + 6px); }
 .dd-btn i { width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-3px) rotate(45deg); transition: transform 0.2s; }
 .dd.open .dd-btn i { transform: translateY(2px) rotate(-135deg); }
 .dd-menu {
@@ -464,19 +465,76 @@ select option { color: #000; }
   .depth-readout b { font-size: 1.3rem; }
 }
 
-/* live Puffer Party: the whole play screen stays inside one viewport */
-html.live-game, html.live-game body {
+/* every screen stays inside one viewport: the page never scrolls or rubber-bands.
+   Where a screen is still too tall, only its middle part scrolls. */
+html, body {
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
 }
-html.live-game #app {
+#app {
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  padding: calc(10px + env(safe-area-inset-top)) 14px calc(10px + env(safe-area-inset-bottom));
+}
+.screen.active { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.screen.active > * { flex: none; }
+.screen-body {
+  flex: 1 1 auto !important; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  margin: 0 -4px; padding: 0 4px;
+}
+.screen-body > .card:last-of-type { margin-bottom: 4px; }
+
+/* home: header, name and buttons stay put; the marauder grid gives up room first */
+#home > .card:not(.rules) {
+  flex: 1 1 auto; min-height: 0; margin-bottom: 0;
+  display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain;
+}
+#home > .card:not(.rules) > * { flex: none; }
+#home #char-grid { flex: 1 1 0; max-height: max-content; align-content: start; min-height: 100px; overflow-y: auto; overscroll-behavior: contain; }
+#home .logo-flag { margin-top: 4px; }
+
+/* lobby */
+#lobby .code-card { margin-top: 2px; }
+#lobby #start { margin-top: 10px; }
+
+/* daily dive: the play area fills the screen; results scroll inside */
+#dive-play:not(.hidden) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#dive-play > * { flex: none; }
+#dive-summary:not(.hidden) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#dive-summary .card { margin-bottom: 4px; }
+#dive-share { position: sticky; bottom: 4px; z-index: 2; }
+.howto { overflow-y: auto; }
+
+/* most phones: tighten the tallest pieces */
+@media (max-height: 900px) {
+  #home .logo-flag { font-size: 2rem; margin-top: 0; }
+  #home .logo { font-size: clamp(1.8rem, 8.6vw, 2.5rem); margin: 2px 0 0; }
+  #home .logo span { display: inline; }
+  #home .tag { font-size: 0.86rem; margin: 4px auto 10px; }
+  #home .card:not(.rules) { padding: 12px; }
+  #home .field { margin-bottom: 8px; }
+  #home .char-grid { margin-bottom: 10px; }
+  #home .char-av { width: 40px; height: 40px; font-size: 1.25rem; }
+  #home .or { margin: 10px 0 8px; }
+  #lobby .code-card b { font-size: clamp(2.6rem, 14vw, 3.6rem); margin: 0 0 6px; }
+  #lobby .card { padding: 12px; margin-bottom: 10px; }
+  .dive-total b { font-size: 2.4rem; }
+}
+@media (max-height: 720px) {
+  #home .logo-flag, #home .tag { display: none; }
+  #home .logo { margin: 0 0 8px; }
+  #home .rules { padding: 10px 14px; margin-bottom: 0; }
+  #home #data-info { margin-top: 4px; }
+}
+
+/* live Puffer Party: the whole play screen stays inside one viewport */
+html.live-game #app {
   padding: calc(6px + env(safe-area-inset-top)) 12px calc(6px + env(safe-area-inset-bottom));
 }
 html.live-game #game.screen.active {
@@ -513,24 +571,19 @@ html.live-game #answer-form { flex: none; }
 html.live-game #answer-form input { padding: 10px 12px; }
 html.live-game #feedback { flex: none; min-height: 20px; margin: 4px 0 0; font-size: 0.9rem; }
 html.live-game #game-net { flex: none; min-height: 0; margin: 2px 0 0; font-size: 0.7rem; }
-html.live-game #game { position: relative; }
-html.live-game #chat {
+/* room chat docks in the header's button row (lobby and game); its panel drops under the header */
+.topbar { position: relative; }
+.top-actions > #chat { flex: none; margin: 0; }
+.top-actions > #chat .chat-panel {
   position: absolute;
   z-index: 8;
-  top: 0;
-  right: 118px;
-  width: auto;
-  margin: 0;
-}
-html.live-game .chat-panel {
-  position: absolute;
-  top: 36px;
+  top: calc(100% + 4px);
   right: 0;
   width: min(360px, calc(100vw - 24px));
+  max-height: min(38dvh, 260px);
+  background: rgba(8, 28, 48, 0.985);
 }
-html.live-game .chat-bar { justify-content: flex-end; }
-html.live-game .chat-toggle { height: 32px; font-size: 0.84rem; padding: 0 10px; }
-html.live-game .chat-panel { max-height: min(38dvh, 260px); }
+.top-actions > #chat .chat-toggle { height: 32px; font-size: 0.84rem; padding: 0 10px; }
 html.live-game .seat { width: calc(68px * var(--sz)); margin-left: calc(-34px * var(--sz)); }
 
 /* accepted yearbook name pops in the middle of the puffer */
@@ -558,7 +611,7 @@ html.live-game .name-pop b { font-size: clamp(1.05rem, 5vw, 1.5rem); }
 }
 
 /* daily dive: descent reveal after each correct answer */
-#dive-play { position: relative; min-height: 520px; }
+#dive-play { position: relative; }
 .descent {
   position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   background: rgba(4, 18, 34, 0.92); border-radius: 16px; backdrop-filter: blur(3px); animation: descent-in 0.2s ease;
