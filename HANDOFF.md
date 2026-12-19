@@ -10,7 +10,7 @@ Read this file first. It explains what the game is, how the code is laid out, wh
 An online hot-potato party game played with names from Josh's yearbook. Everyone plays on their own phone.
 
 - The host taps **Host a room** and gets a 4-letter code. Friends enter the code, or open the invite link `…/#CODE`.
-- There is a single prompt every round: **"Name someone in the yearbook."** There are no superlative categories (Josh decided this).
+- By default, each Puffer Party round uses a Daily Dive style category prompt (first/last letter, double letters, name length, and similar), with occasional **"Name someone in the yearbook"** rounds. The host can switch the lobby **Prompts** setting to **Classic / any student** for the original single prompt.
 - Whoever holds the puffer types a classmate's name. A valid answer passes the puffer to the next player around the circle.
 - The fuse is hidden, random, and shared by the whole room: Short is 8–20s, Normal 10–30s, Long 20–45s. When the puffer reaches you, the fuse is bumped up to at least 8 seconds if less is left.
 - If the puffer pops while you hold it, you lose a heart. Everyone starts with 2 (the host can pick 1–3).
@@ -40,7 +40,7 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 
 ## Version label
 
-`APP_VERSION` near the top of `game.js` (currently `'v1.2'`) is the only build label. The page shows it as small faint text in the top-left corner, so you can tell which build is live on GitHub Pages. To bump it, change that one string — for example to `'v1.2'` — and ship `main`. Don't hardcode the version anywhere else.
+`APP_VERSION` near the top of `game.js` (currently `'v2.1'`) is the only build label. The page shows it as small faint text in the top-left corner, so you can tell which build is live on GitHub Pages. To bump it, change that one string and the matching `?v=` cache-busting query strings in `index.html`, then ship `main`. Don't hardcode the version anywhere else.
 
 ## Characters
 
@@ -126,3 +126,4 @@ Open the page with `?debug` to get `window.__mm = { ST, draw, fillFor, tierOf, r
 - **(v1.8) 700 is NOT guaranteed, on purpose.** Josh decided: the gold is always the rarest person who fits that prompt, and names can't repeat, so if one person is gold on two prompts the day's max is 685. That's fine: the top rank (648+) is still reachable, and choosing where to spend a rare name is part of the strategy. v1.7's "unique gold per day" was reverted because it made the gold not the rarest fit.
 - **(v1.9) Daily Dive end screen shows everything.** Each row shows the player's answer with its tier name and points. Tapping a row drops down every answer for that prompt, grouped by tier (name, points, count) with the player's pick filled in. Josh doesn't mind spoilers. Tier names are allowed here; Puffer Party still shows colors only, never tier names or points. The share text stays name-free.
 - **(v2.0) Past dives, how-to, best possible.** The end screen has a "Play a past dive…" picker covering every day from Dive #1 (2026-12-17) to yesterday, marked ✓ with the score if done. Results save per date like today's. `openDaily(date)` opens a past day, and `DIVE.archive` swaps the countdown for "Back to today's dive". The first time a player opens Daily Dive, a how-to card appears (`yp-dive-howto`), and the timer waits for "Got it". The end screen also shows "Best possible today: X m" (`bestPossible`: a small search over each prompt's top 4 answers, with no repeats).
+- **(v2.1) Puffer Party category questions.** Rounds reuse Daily Dive's letter and trait prompts, filtered so each pick still has a healthy remaining pool. Answers must match the name matcher **and** the active prompt. Category rounds use the same per-prompt normalized rarity tiers as Daily Dive. The host broadcasts `g.cat` (`t`, `id`, `left`, `mode`) so every phone shows the same prompt and remaining count. If a category runs out of unused names, the round opens to anyone still unused. The live game screen is locked to `100dvh` with no page scroll. Daily Dive itself is unchanged.

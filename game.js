@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v2.0';
+  const APP_VERSION = 'v2.1';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -515,6 +515,43 @@
     if (!t) return { error: "Doesn't match this prompt!" };
     return { ok: true, name: m.name, key: m.key, tier: t.tier, points: t.points };
   }
+
+  // ───────── puffer party category prompts ─────────
+  // Reuse Daily Dive's letter/trait rules. Party rounds need a bigger remaining pool
+  // so several players can answer before the fuse pops, even after names are used.
+  const ANY_RULE = { id: 'any', text: PROMPT, test: () => true, any: true };
+  const PARTY_MIN_START = 12;
+  function partyNeed(g) {
+    const n = g && g.pl ? g.pl.length : 2;
+    return Math.max(16, n * 2);
+  }
+  function partyCatalog() {
+    const rules = [];
+    for (const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+      const first = letterRule('first', L);
+      const last = letterRule('last', L);
+      if (people.filter(first.test).length >= PARTY_MIN_START) rules.push(first);
+      if (people.filter(last.test).length >= PARTY_MIN_START) rules.push(last);
+    }
+    TRAIT_RULES.forEach((r) => { if (people.filter(r.test).length >= PARTY_MIN_START) rules.push(r); });
+    return rules;
+  }
+  function ruleFromId(id) {
+    if (!id || id === 'any') return ANY_RULE;
+    const letter = /^(first|last):([A-Z])$/.exec(id);
+    if (letter) return letterRule(letter[1], letter[2]);
+    return TRAIT_RULES.find((r) => r.id === id) || ANY_RULE;
+  }
+  function remainingFor(rule, used) {
+    const skip = used || new Set();
+    return people.filter((p) => !skip.has(p.key) && (!rule || rule.any || rule.test(p)));
+  }
+  function promptsMode(g) {
+    return g && g.opts && g.opts.prompts === 'classic' ? 'classic' : 'category';
+  }
+  function partySeed(g, ruleId) {
+    return String(g.ep || 0) + ':' + String(g.game || 0) + ':' + String(ruleId || 'any');
+  }
   function diveCounts(rows) {
     const counts = [0, 0, 0, 0, 0, 0];
     (rows || []).forEach((r) => {
@@ -822,7 +859,7 @@
     return {
       v: 1, ep: Date.now() % 1e9, phase: 'lobby', hostSeat: 0,
       pl: [{ name, hue: hueFor(0), char: validChar(ST.char), ready: true }], game: 0,
-      opts: { lives: ls.get('yp-lives') || 2, fuse: ls.get('yp-fuse') || 'normal' },
+      opts: { lives: ls.get('yp-lives') || 2, fuse: ls.get('yp-fuse') || 'normal', prompts: ls.get('yp-prompts') || 'category' },
       turn: 0, round: 0, cat: null, used: [], heat: 0, pop: null, bonus: null, miss: null, winner: -1, cleared: 0,
     };
   }
@@ -833,18 +870,77 @@
     return i;
   }
   function nextCat() {
-    const h = ST.h;
-    if (!h.queue || !h.queue.length) {
-      h.queue = shuffle(categories);
-      if (h.queue.length > 1 && h.queue[0] === h.last) h.queue.push(h.queue.shift());
+    const g = ST.g, h = ST.h;
+    const used = h.usedKeys || new Set();
+    if (promptsMode(g) === 'classic') {
+      h.last = ANY_RULE;
+      return ANY_RULE;
     }
-    h.last = h.queue.shift();
-    return h.last;
+    const need = partyNeed(g);
+    const healthy = (rule) => rule && (rule.any || remainingFor(rule, used).length >= need);
+    if (!h.queue || !h.queue.length) {
+      const bag = shuffle(partyCatalog().filter((r) => remainingFor(r, used).length >= need));
+      // Occasional any-student round so the original prompt still shows up.
+      if (bag.length) bag.splice(Math.floor(Math.random() * (bag.length + 1)), 0, ANY_RULE);
+      else bag.push(ANY_RULE);
+      h.queue = bag;
+      if (h.queue.length > 1 && h.last && h.queue[0] && h.queue[0].id === h.last.id) h.queue.push(h.queue.shift());
+    }
+    while (h.queue.length) {
+      const rule = h.queue.shift();
+      if (healthy(rule) || (rule && rule.any && remainingFor(ANY_RULE, used).length)) {
+        h.last = rule;
+        return rule;
+      }
+    }
+    h.last = ANY_RULE;
+    return ANY_RULE;
   }
-  function setCat(c) {
-    ST.h.cat = c;
-    if (!ST.h.usedKeys) ST.h.usedKeys = new Set();
-    ST.g.cat = { t: c.name, n: c.answers.length };
+  function setCat(rule) {
+    const g = ST.g, h = ST.h;
+    if (!h.usedKeys) h.usedKeys = new Set();
+    const picked = rule || ANY_RULE;
+    const classic = promptsMode(g) === 'classic';
+    const category = !classic && picked && !picked.any;
+    h.rule = category ? picked : ANY_RULE;
+    h.cat = { name: h.rule.text, answers: category ? people.filter(h.rule.test) : people };
+    if (category) {
+      h.catSeed = partySeed(g, h.rule.id);
+      h.tiers = normalizeTiers(people.filter(h.rule.test), h.catSeed);
+    } else {
+      h.catSeed = '';
+      h.tiers = null;
+    }
+    const left = remainingFor(h.rule, h.usedKeys).length;
+    g.cat = {
+      t: h.rule.text,
+      id: h.rule.id,
+      n: h.cat.answers.length,
+      left,
+      mode: classic ? 'classic' : (category ? 'category' : 'any'),
+    };
+  }
+  function refreshCatLeft() {
+    const g = ST.g, h = ST.h;
+    if (!g || !g.cat) return;
+    if (!h.usedKeys) h.usedKeys = new Set();
+    const rule = g.cat.mode === 'category' ? (h.rule || ruleFromId(g.cat.id)) : ANY_RULE;
+    const left = remainingFor(rule, h.usedKeys).length;
+    g.cat.left = left;
+    if (g.cat.mode === 'category' && left <= 0) {
+      const remain = remainingFor(ANY_RULE, h.usedKeys).length;
+      h.rule = ANY_RULE;
+      h.tiers = null;
+      h.catSeed = '';
+      h.cat = { name: ANY_RULE.text, answers: people };
+      g.cat = {
+        t: remain ? 'No names left for that prompt — name anyone still unused' : 'No unused classmates left',
+        id: 'any',
+        n: people.length,
+        left: remain,
+        mode: 'open',
+      };
+    }
   }
   function newRound(now) {
     const g = ST.g, h = ST.h;
@@ -885,25 +981,39 @@
     if (!g || g.phase !== 'play') return 'Wait for the next round.';
     if (seat !== g.turn) return "It's not your turn.";
     text = text.trim(); if (!text) return '';
+    if (!h.usedKeys) h.usedKeys = new Set();
     const miss = (msg) => { g.miss = { n: (g.miss ? g.miss.n : 0) + 1, seat, text, msg }; g.v++; commit(); return ''; };
-    const m = findMatch(text, h.cat.answers);
+    // Match against the full roster first so a real classmate who misses the prompt
+    // gets a category message instead of "isn't in the yearbook."
+    const m = findMatch(text, people);
     if (m && m.needFullName) return miss('Need first & last name!');
     if (m && m.ambiguous) return miss('More than one person by that name. Add a last name.');
-    if (m && m.key) {
-      if (h.usedKeys.has(m.key)) return miss(`${m.name} was already said!`);
-      h.usedKeys.add(m.key); g.used.push({ n: m.name, t: tierOf(m.rarity) });
-      const p = g.pl[seat], gain = fillFor(m.rarity);
-      p.bar += gain; let life = false;
-      if (p.bar >= BAR_MAX) { if (p.lives < HEART_CAP) { p.bar -= BAR_MAX; p.lives++; life = true; } else p.bar = BAR_MAX; }
-      g.bonus = { n: (g.bonus ? g.bonus.n : 0) + 1, seat, name: m.name, life, t: tierOf(m.rarity) };
-      g.turn = nextAlive(g, seat);
-      const now = Date.now();
-      if (h.end - now < FLOOR) h.end = now + FLOOR;
-      g.v++; commit(); return '';
+    if (!m || !m.key) return miss(`"${text}" isn't in the yearbook.`);
+    if (h.usedKeys.has(m.key)) return miss(`${m.name} was already said!`);
+    const catMode = g.cat && g.cat.mode;
+    if (catMode === 'category') {
+      const rule = h.rule || ruleFromId(g.cat.id);
+      if (!rule.test(m)) return miss(`${m.name} is in the yearbook, but doesn't fit this prompt.`);
     }
-    const pm = findMatch(text, people);
-    if (pm && pm.needFullName) return miss('Need first & last name!');
-    return miss(pm && pm.key ? `${pm.name} isn't on the list for this one.` : `"${text}" isn't in the yearbook.`);
+    let tIndex, gain;
+    if (catMode === 'category' && h.tiers && h.tiers.has(m.key)) {
+      const info = h.tiers.get(m.key);
+      tIndex = Math.max(0, Math.min(4, (info.tier || 1) - 1));
+      gain = info.points || FILL[tIndex];
+    } else {
+      tIndex = tierOf(m.rarity);
+      gain = fillFor(m.rarity);
+    }
+    h.usedKeys.add(m.key); g.used.push({ n: m.name, t: tIndex });
+    const p = g.pl[seat];
+    p.bar += gain; let life = false;
+    if (p.bar >= BAR_MAX) { if (p.lives < HEART_CAP) { p.bar -= BAR_MAX; p.lives++; life = true; } else p.bar = BAR_MAX; }
+    g.bonus = { n: (g.bonus ? g.bonus.n : 0) + 1, seat, name: m.name, life, t: tIndex };
+    g.turn = nextAlive(g, seat);
+    refreshCatLeft();
+    const now = Date.now();
+    if (h.end - now < FLOOR) h.end = now + FLOOR;
+    g.v++; commit(); return '';
   }
   function pop(now) {
     const g = ST.g, h = ST.h, victim = g.pl[g.turn];
@@ -963,7 +1073,15 @@
     commit();
   }
   function packHost(h) {
-    return { used: [...(h.usedKeys || [])], krillion: h.krillion || '', total: h.total || 0, end: h.end || 0, resume: h.resume || 0, spinUntil: h.spinUntil || 0 };
+    return {
+      used: [...(h.usedKeys || [])], krillion: h.krillion || '', total: h.total || 0, end: h.end || 0,
+      resume: h.resume || 0, spinUntil: h.spinUntil || 0,
+      catId: (h.rule && h.rule.id) || (ST.g && ST.g.cat && ST.g.cat.id) || 'any',
+      catSeed: h.catSeed || '',
+      catMode: (ST.g && ST.g.cat && ST.g.cat.mode) || '',
+      queue: (h.queue || []).map((r) => r.id),
+      lastId: (h.last && h.last.id) || '',
+    };
   }
   function applyKrillion(key) {
     if (!key) return '';
@@ -978,8 +1096,19 @@
     const used = new Set(Array.isArray(src.used) ? src.used : []);
     if (ST.g && ST.g.used) ST.g.used.forEach((a) => used.add(norm(a.n)));
     applyKrillion(src.krillion || '');
-    const cat = categories[0] || null;
-    return { usedKeys: used, krillion: src.krillion || '', total: src.total || 0, end: src.end || 0, resume: src.resume || 0, spinUntil: src.spinUntil || 0, cat, queue: [], last: cat };
+    const g = ST.g;
+    const catMode = src.catMode || (g && g.cat && g.cat.mode) || (promptsMode(g) === 'classic' ? 'classic' : 'any');
+    const catId = src.catId || (g && g.cat && g.cat.id) || 'any';
+    const rule = catMode === 'category' ? ruleFromId(catId) : ANY_RULE;
+    const catSeed = src.catSeed || (g && catMode === 'category' ? partySeed(g, rule.id) : '');
+    const tiers = catMode === 'category' && rule && !rule.any ? normalizeTiers(people.filter(rule.test), catSeed) : null;
+    const cat = { name: (g && g.cat && g.cat.t) || rule.text, answers: catMode === 'category' ? people.filter(rule.test) : people };
+    const queue = Array.isArray(src.queue) ? src.queue.map(ruleFromId) : [];
+    return {
+      usedKeys: used, krillion: src.krillion || '', total: src.total || 0, end: src.end || 0,
+      resume: src.resume || 0, spinUntil: src.spinUntil || 0, cat, rule, tiers, catSeed,
+      queue, last: src.lastId ? ruleFromId(src.lastId) : rule,
+    };
   }
   function giveHost(i) {
     const g = ST.g;
@@ -1115,7 +1244,7 @@
     name: $('#name'), code: $('#code'), rejoin: $('#rejoin'), homeNet: $('#home-net'),
     lobbyCode: $('#lobby-code'), lobbyNet: $('#lobby-net'), lobbyCount: $('#lobby-count'), lobbyPlayers: $('#lobby-players'),
     lobbySettings: $('#lobby-settings'), lobbyOpts: $('#lobby-opts'), start: $('#start'), lobbyWait: $('#lobby-wait'),
-    lives: $('#opt-lives'), fuse: $('#opt-fuse'),
+    lives: $('#opt-lives'), fuse: $('#opt-fuse'), prompts: $('#opt-prompts'),
     roomTag: $('#room-tag'), round: $('#round-label'), category: $('#category'), left: $('#left-count'),
     arena: $('#arena'), seats: $('#seats'), move: $('#puffer-move'), wrap: $('#puffer-wrap'), body: $('#body'), burst: $('#burst'),
     status: $('#status'), form: $('#answer-form'), answer: $('#answer'), feedback: $('#feedback'),
@@ -1129,6 +1258,9 @@
       Object.entries(el.screens).forEach(([k, s]) => { if (s) s.classList.toggle('active', k === name); });
       window.scrollTo(0, 0);
     }
+    const live = name === 'game';
+    document.documentElement.classList.toggle('live-game', live);
+    document.body.classList.toggle('live-game', live);
     syncChatDock();
   }
 
@@ -1198,8 +1330,11 @@
         ${isHost() && i !== hs ? `<button type="button" class="make-host" data-host="${i}">Make host</button><button type="button" class="remove" data-kick="${i}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}
       </li>`).join('');
     el.lobbySettings.classList.toggle('hidden', !isHost());
-    el.lives.value = String(g.opts.lives); el.fuse.value = g.opts.fuse; if (el.lives._sync) { el.lives._sync(); el.fuse._sync(); }
-    el.lobbyOpts.textContent = isHost() ? '' : `${g.opts.lives} heart${g.opts.lives === 1 ? '' : 's'} each · ${g.opts.fuse} fuse`;
+    const promptMode = g.opts.prompts === 'classic' ? 'classic' : 'category';
+    el.lives.value = String(g.opts.lives); el.fuse.value = g.opts.fuse;
+    if (el.prompts) el.prompts.value = promptMode;
+    if (el.lives._sync) { el.lives._sync(); el.fuse._sync(); if (el.prompts && el.prompts._sync) el.prompts._sync(); }
+    el.lobbyOpts.textContent = isHost() ? '' : `${g.opts.lives} heart${g.opts.lives === 1 ? '' : 's'} each · ${g.opts.fuse} fuse · ${promptMode === 'classic' ? 'any student' : 'category questions'}`;
     el.start.classList.toggle('hidden', !isHost());
     const notReady = g.pl.filter((p) => !p.ready).length;
     el.start.disabled = g.pl.length < 2 || notReady > 0;
@@ -1230,7 +1365,10 @@
         el.category.classList.remove('flash'); void el.category.offsetWidth; el.category.classList.add('flash');
         seen.cat = catKey;
       }
-      el.left.textContent = `${g.used.length} said · no repeats this game`;
+      const left = Number.isFinite(g.cat.left) ? g.cat.left : Math.max(0, (g.cat.n || people.length) - g.used.length);
+      el.left.textContent = g.cat.mode === 'classic'
+        ? `${g.used.length} said · no repeats this game`
+        : `${left} left · ${g.used.length} said · no repeats this game`;
     } else if (g.phase === 'spin') {
       el.category.textContent = 'Who goes first?';
       el.left.textContent = '';
@@ -2165,9 +2303,10 @@
     sel._sync = sync; sync();
   }
   document.addEventListener('click', closeDropdowns);
-  fancySelect(el.lives); fancySelect(el.fuse);
+  fancySelect(el.lives); fancySelect(el.fuse); if (el.prompts) fancySelect(el.prompts);
   el.lives.addEventListener('change', () => { if (!isHost()) return; ST.g.opts.lives = Number(el.lives.value); ls.set('yp-lives', ST.g.opts.lives); ST.g.v++; commit(); });
   el.fuse.addEventListener('change', () => { if (!isHost()) return; ST.g.opts.fuse = el.fuse.value; ls.set('yp-fuse', el.fuse.value); ST.g.v++; commit(); });
+  if (el.prompts) el.prompts.addEventListener('change', () => { if (!isHost()) return; ST.g.opts.prompts = el.prompts.value === 'classic' ? 'classic' : 'category'; ls.set('yp-prompts', ST.g.opts.prompts); ST.g.v++; commit(); });
   el.start.addEventListener('click', () => { if (isHost()) startGame(); });
 
   el.form.addEventListener('submit', (e) => {
@@ -2212,6 +2351,6 @@
 
   renderMute();
   draw();
-  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw, commit, fillFor, tierOf, rankRarity, people, findMatch, startGame, rename, APP_VERSION, SPIN_MS, SPIN_HOLD, buildDaily, judgeDive, diverRank, bestPossible, pastDates, openDaily }; // layout and scoring checks only
-  if (globalThis.__MM_TEST__) window.__mmDaily = { buildDaily, judgeDive, bucketCounts, diverRank, localDateKey, diveShareText, people, findMatch, normalizeTiers };
+  if (/[?&]debug\b/.test(location.search)) window.__mm = { ST, draw, commit, fillFor, tierOf, rankRarity, people, findMatch, startGame, rename, APP_VERSION, SPIN_MS, SPIN_HOLD, buildDaily, judgeDive, diverRank, bestPossible, pastDates, openDaily, partyCatalog, remainingFor, ruleFromId, hostAnswer }; // layout and scoring checks only
+  if (globalThis.__MM_TEST__) window.__mmDaily = { buildDaily, judgeDive, bucketCounts, diverRank, localDateKey, diveShareText, people, findMatch, normalizeTiers, partyCatalog, remainingFor, ruleFromId };
 })();
