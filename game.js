@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v2.1';
+  const APP_VERSION = 'v2.2';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -1261,6 +1261,7 @@
     const live = name === 'game';
     document.documentElement.classList.toggle('live-game', live);
     document.body.classList.toggle('live-game', live);
+    if (!live) hideNamePop();
     syncChatDock();
   }
 
@@ -1352,7 +1353,7 @@
     const seen = ST.seen || (ST.seen = { pop: g.pop ? g.pop.n : 0, bonus: g.bonus ? g.bonus.n : 0, miss: g.miss ? g.miss.n : 0, turnKey: '', cat: '', game: 0 });
     keepAwake(g.phase !== 'over');
     if (seen.game !== g.game) {
-      if (seen.game) { el.answer.value = ''; el.feedback.innerHTML = ''; feed.kind = ''; }
+      if (seen.game) { el.answer.value = ''; el.feedback.innerHTML = ''; feed.kind = ''; hideNamePop(); }
       seen.game = g.game;
     }
     el.roomTag.textContent = `Room ${ST.code} · ${alive(g).length} left`;
@@ -1419,6 +1420,7 @@
       ST.gainFx = { seat: b.seat, color: tc(b.t), until: Date.now() + 1800 };
       bonusFx(b, b.seat === me);
       passFx();
+      showNamePop(b, me, g);
       feed = { kind: 'bonus' }; feedFresh = true;
     }
     if (g.miss && g.miss.n > seen.miss) {
@@ -1493,6 +1495,27 @@
       <span class="typing">${ty ? esc(ty) + '<i>|</i>' : '<em>thinking…</em>'}</span>${tail}`;
   }
 
+  function hideNamePop() {
+    clearTimeout(ST.namePopT);
+    const box = $('#name-pop');
+    if (!box) return;
+    box.classList.add('hidden');
+    box.classList.remove('pop');
+    box.innerHTML = '';
+  }
+  // Accepted names pop in the middle of the puffer so the whole room sees them.
+  // pointer-events stay off, so prefire typing and Pass stay usable.
+  function showNamePop(b, me, g) {
+    const box = $('#name-pop');
+    if (!box || !b || !b.name) return;
+    const who = b.seat === me ? 'You' : (g.pl[b.seat] ? g.pl[b.seat].name : 'Player');
+    box.innerHTML = `<small>${esc(who)}</small><b style="color:${tc(b.t)}">${esc(b.name)}</b>${b.life ? '<span>+1 ❤️</span>' : ''}`;
+    box.classList.remove('hidden', 'pop');
+    void box.offsetWidth;
+    box.classList.add('pop');
+    clearTimeout(ST.namePopT);
+    ST.namePopT = setTimeout(hideNamePop, 1700);
+  }
   function say(html) {
     el.feedback.dataset.src = html;
     el.feedback.innerHTML = html;

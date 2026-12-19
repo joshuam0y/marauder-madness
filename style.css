@@ -532,6 +532,27 @@ html.live-game .chat-bar { justify-content: flex-end; }
 html.live-game .chat-toggle { height: 32px; font-size: 0.84rem; padding: 0 10px; }
 html.live-game .chat-panel { max-height: min(38dvh, 260px); }
 html.live-game .seat { width: calc(68px * var(--sz)); margin-left: calc(-34px * var(--sz)); }
+
+/* accepted yearbook name pops in the middle of the puffer */
+.name-pop {
+  position: absolute; left: 50%; top: 50%; z-index: 4;
+  transform: translate(-50%, -50%);
+  pointer-events: none; text-align: center;
+  max-width: min(78%, 280px); padding: 8px 14px 9px;
+  border-radius: 16px; background: rgba(6, 22, 38, 0.82);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+}
+.name-pop small { display: block; color: var(--muted); font-weight: 800; font-size: 0.74rem; letter-spacing: 0.04em; }
+.name-pop b { display: block; font-size: clamp(1.15rem, 5.4vw, 1.72rem); line-height: 1.08; font-weight: 800; overflow-wrap: anywhere; }
+.name-pop span { display: block; margin-top: 2px; font-weight: 800; color: #fff; }
+.name-pop.pop { animation: name-center-pop 0.42s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes name-center-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.52); }
+  68% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+html.live-game .name-pop { max-width: min(82%, 260px); padding: 6px 12px 7px; }
+html.live-game .name-pop b { font-size: clamp(1.05rem, 5vw, 1.5rem); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }

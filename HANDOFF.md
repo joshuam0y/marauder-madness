@@ -40,7 +40,7 @@ An online hot-potato party game played with names from Josh's yearbook. Everyone
 
 ## Version label
 
-`APP_VERSION` near the top of `game.js` (currently `'v2.1'`) is the only build label. The page shows it as small faint text in the top-left corner, so you can tell which build is live on GitHub Pages. To bump it, change that one string and the matching `?v=` cache-busting query strings in `index.html`, then ship `main`. Don't hardcode the version anywhere else.
+`APP_VERSION` near the top of `game.js` (currently `'v2.2'`) is the only build label. The page shows it as small faint text in the top-left corner, so you can tell which build is live on GitHub Pages. To bump it, change that one string and the matching `?v=` cache-busting query strings in `index.html`, then ship `main`. Don't hardcode the version anywhere else.
 
 ## Characters
 
@@ -127,3 +127,4 @@ Open the page with `?debug` to get `window.__mm = { ST, draw, fillFor, tierOf, r
 - **(v1.9) Daily Dive end screen shows everything.** Each row shows the player's answer with its tier name and points. Tapping a row drops down every answer for that prompt, grouped by tier (name, points, count) with the player's pick filled in. Josh doesn't mind spoilers. Tier names are allowed here; Puffer Party still shows colors only, never tier names or points. The share text stays name-free.
 - **(v2.0) Past dives, how-to, best possible.** The end screen has a "Play a past dive…" picker covering every day from Dive #1 (2026-12-17) to yesterday, marked ✓ with the score if done. Results save per date like today's. `openDaily(date)` opens a past day, and `DIVE.archive` swaps the countdown for "Back to today's dive". The first time a player opens Daily Dive, a how-to card appears (`yp-dive-howto`), and the timer waits for "Got it". The end screen also shows "Best possible today: X m" (`bestPossible`: a small search over each prompt's top 4 answers, with no repeats).
 - **(v2.1) Puffer Party category questions.** Rounds reuse Daily Dive's letter and trait prompts, filtered so each pick still has a healthy remaining pool. Answers must match the name matcher **and** the active prompt. Category rounds use the same per-prompt normalized rarity tiers as Daily Dive. The host broadcasts `g.cat` (`t`, `id`, `left`, `mode`) so every phone shows the same prompt and remaining count. If a category runs out of unused names, the round opens to anyone still unused. The live game screen is locked to `100dvh` with no page scroll. Daily Dive itself is unchanged.
+- **(v2.2) Center name pop-up.** After a correct Puffer Party answer, the accepted yearbook name pops in the middle of the puffer in its tier color. The overlay ignores pointer events so prefire typing and Pass stay usable.
