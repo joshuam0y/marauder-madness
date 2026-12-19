@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v2.4';
+  const APP_VERSION = 'v2.5';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -212,7 +212,7 @@
       const r = o.rarity != null ? Math.max(0, Math.min(100, Number(o.rarity))) / 100 : tr != null ? tr : (n === 1 ? 0.5 : i / (n - 1));
       const krillion = !!o.krillion || (o.tier != null && norm(String(o.tier)) === norm(TIERS[TIERS.length - 1]));
       const baseRank = o.rank != null && !isNaN(Number(o.rank)) ? Number(o.rank) : (1 + r * (TIERS.length - 1));
-      out.push({ name: o.name, key, rarity: r, baseRarity: r, baseRank, krillion });
+      out.push({ name: o.name, key, rarity: r, baseRarity: r, baseRank, krillion, gender: String((DATA.gender && DATA.gender[o.name]) || o.gender || '') });
     });
     return out;
   })();
@@ -419,6 +419,8 @@
     { id: 'same-len', from: NEW_PROMPTS_FROM, text: 'Name a student whose first and last name have the same number of letters', test: (p) => { const a = partsOf(p); return a.firstLetters.length > 0 && a.firstLetters.length === a.lastLetters.length; } },
     { id: 'ends-y', from: NEW_PROMPTS_FROM, text: 'Name a student whose first name ends in Y or IE (like Riley or Katie)', test: (p) => /(y|ie)$/i.test(partsOf(p).firstLetters) },
     { id: 'one-vowel', from: NEW_PROMPTS_FROM, text: 'Name a student whose first name has just one vowel (A, E, I, O, U; Y doesn\'t count)', test: (p) => (partsOf(p).firstLetters.match(/[aeiou]/gi) || []).length === 1 },
+    { id: 'boy', from: NEW_PROMPTS_FROM, text: 'Name a boy in the yearbook', test: (p) => p.gender.includes('b') },
+    { id: 'girl', from: NEW_PROMPTS_FROM, text: 'Name a girl in the yearbook', test: (p) => p.gender.includes('g') },
     { id: 'all-vowels', from: NEW_PROMPTS_FROM, text: 'Name a student whose full name uses all five vowels: A, E, I, O and U', test: (p) => { const s = partsOf(p).fullLetters.toLowerCase(); return [...'aeiou'].every((v) => s.includes(v)); } },
   ];
   // Deep Cut ~15%, Rare ~30%, Schooler ~35%, Plankton ~20%. At least one Plankton when anyone remains.
