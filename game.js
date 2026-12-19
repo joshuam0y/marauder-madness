@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v2.3';
+  const APP_VERSION = 'v2.4';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -379,6 +379,14 @@
     p._parts = { first, last, firstLetters: letters(first), lastLetters: letters(last), fullLetters: letters(p.name) };
     return p._parts;
   }
+  const NEW_PROMPTS_FROM = '2026-12-20';
+  let firstCounts = null;
+  function firstNameCounts() {
+    if (firstCounts) return firstCounts;
+    firstCounts = new Map();
+    people.forEach((q) => { const k = partsOf(q).firstLetters.toLowerCase(); if (k) firstCounts.set(k, (firstCounts.get(k) || 0) + 1); });
+    return firstCounts;
+  }
   function letterRule(which, L) {
     const first = which === 'first';
     return {
@@ -397,6 +405,21 @@
     { id: 'compound', text: 'Name a student with a hyphenated or multi-word last name', test: (p) => { const last = partsOf(p).last; return last.includes('-') || last.includes(' '); } },
     { id: 'vowel', text: 'Name a student whose first name ends in a vowel', test: (p) => /[aeiou]$/i.test(partsOf(p).firstLetters) },
     { id: 'same', text: 'Name a student whose first & last name start with the same letter', test: (p) => { const a = partsOf(p); return !!(a.firstLetters[0] && a.lastLetters[0] && a.firstLetters[0].toLowerCase() === a.lastLetters[0].toLowerCase()); } },
+    // v2.4 prompts. `from` keeps them out of Daily Dives before that date, so today's
+    // and past dives keep the prompts everyone already played.
+    { id: 'bookend', from: NEW_PROMPTS_FROM, text: 'Name a student whose first name starts and ends with the same letter (like Anna)', test: (p) => { const f = partsOf(p).firstLetters.toLowerCase(); return f.length > 1 && f[0] === f[f.length - 1]; } },
+    { id: 'twin', from: NEW_PROMPTS_FROM, text: 'Name a student who shares a first name with someone else in the yearbook', test: (p) => (firstNameCounts().get(partsOf(p).firstLetters.toLowerCase()) || 0) > 1 },
+    { id: 'qxz', from: NEW_PROMPTS_FROM, text: 'Name a student with a Q, X or Z in their name', test: (p) => /[qxz]/i.test(partsOf(p).fullLetters) },
+    { id: 'no-e', from: NEW_PROMPTS_FROM, text: 'Name a student with no letter E anywhere in their name', test: (p) => !/e/i.test(partsOf(p).fullLetters) },
+    { id: 'has-y', from: NEW_PROMPTS_FROM, text: 'Name a student with a Y in their name', test: (p) => /y/i.test(partsOf(p).fullLetters) },
+    { id: 'last-vowel', from: NEW_PROMPTS_FROM, text: 'Name a student whose last name ends in a vowel', test: (p) => /[aeiou]$/i.test(partsOf(p).lastLetters) },
+    { id: 'long-first', from: NEW_PROMPTS_FROM, text: 'Name a student with a long first name (7+ letters)', test: (p) => partsOf(p).firstLetters.length >= 7 },
+    { id: 'five-first', from: NEW_PROMPTS_FROM, text: 'Name a student whose first name is exactly 5 letters', test: (p) => partsOf(p).firstLetters.length === 5 },
+    { id: 'short-last', from: NEW_PROMPTS_FROM, text: 'Name a student with a short last name (5 letters or fewer)', test: (p) => { const n = partsOf(p).lastLetters.length; return n > 0 && n <= 5; } },
+    { id: 'same-len', from: NEW_PROMPTS_FROM, text: 'Name a student whose first and last name have the same number of letters', test: (p) => { const a = partsOf(p); return a.firstLetters.length > 0 && a.firstLetters.length === a.lastLetters.length; } },
+    { id: 'ends-y', from: NEW_PROMPTS_FROM, text: 'Name a student whose first name ends in Y or IE (like Riley or Katie)', test: (p) => /(y|ie)$/i.test(partsOf(p).firstLetters) },
+    { id: 'one-vowel', from: NEW_PROMPTS_FROM, text: 'Name a student whose first name has just one vowel (A, E, I, O, U; Y doesn\'t count)', test: (p) => (partsOf(p).firstLetters.match(/[aeiou]/gi) || []).length === 1 },
+    { id: 'all-vowels', from: NEW_PROMPTS_FROM, text: 'Name a student whose full name uses all five vowels: A, E, I, O and U', test: (p) => { const s = partsOf(p).fullLetters.toLowerCase(); return [...'aeiou'].every((v) => s.includes(v)); } },
   ];
   // Deep Cut ~15%, Rare ~30%, Schooler ~35%, Plankton ~20%. At least one Plankton when anyone remains.
   function bucketCounts(n) {
@@ -444,7 +467,7 @@
   }
   function pickRules(dateKey, count) {
     const rng = mulberry32(hashSeed('pool:' + dateKey));
-    const traits = seededShuffle(TRAIT_RULES.filter((r) => people.filter(r.test).length >= 12), rng);
+    const traits = seededShuffle(TRAIT_RULES.filter((r) => (!r.from || dateKey >= r.from) && people.filter(r.test).length >= 12), rng);
     const letters = [];
     for (const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
       if (people.filter((p) => (partsOf(p).firstLetters[0] || '').toUpperCase() === L).length >= 12) letters.push(letterRule('first', L));
