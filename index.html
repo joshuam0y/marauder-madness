@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2.0">
+  <link rel="stylesheet" href="style.css?v=2.2">
 </head>
 <body>
   <p id="app-version" class="app-version"></p>
@@ -58,7 +58,7 @@
         <summary>How to play</summary>
         <ul>
           <li>The host opens a room. Friends join from their own phones with the 4-letter code.</li>
-                    <li>Whoever holds the puffer names anyone in the yearbook. A good answer passes it to the next player.</li>
+                    <li>Whoever holds the puffer answers the round prompt: a Daily Dive style category, or anyone in the yearbook in Classic mode. A good answer passes it to the next player.</li>
           <li>The fuse is hidden and the whole room shares it. You always get at least 8 seconds when the puffer reaches you.</li>
           <li>If it pops in your hands, you lose a heart. Everyone starts with 2.</li>
           <li><strong>The rarer the person, the more your bar fills.</strong> How rare each person is stays secret. A full bar earns a heart.</li>
@@ -101,6 +101,9 @@
         </label>
         <label>Fuse
           <select id="opt-fuse"><option value="short">Short</option><option value="normal">Normal</option><option value="long">Long</option></select>
+        </label>
+        <label class="wide">Prompts
+          <select id="opt-prompts"><option value="category">Category questions</option><option value="classic">Classic / any student</option></select>
         </label>
       </div>
       <p class="hint center" id="lobby-opts"></p>
@@ -180,6 +183,7 @@
             <div id="burst"></div>
           </div>
         </div>
+        <div id="name-pop" class="name-pop hidden" aria-live="polite"></div>
       </div>
 
       <div id="status"></div>
@@ -283,8 +287,8 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="data.js?v=2.0"></script>
-  <script src="relay.js?v=2.0"></script>
-  <script src="game.js?v=2.0"></script>
+  <script src="data.js?v=2.2"></script>
+  <script src="relay.js?v=2.2"></script>
+  <script src="game.js?v=2.2"></script>
 </body>
 </html>
