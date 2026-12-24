@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2.5">
+  <link rel="stylesheet" href="style.css?v=2.6">
 </head>
 <body>
   <p id="app-version" class="app-version"></p>
@@ -54,19 +54,19 @@
         <p class="net-line" id="home-net"></p>
       </div>
 
-      <details class="card rules">
-        <summary>How to play</summary>
-        <ul>
-          <li>The host opens a room. Friends join from their own phones with the 4-letter code.</li>
-                    <li>Whoever holds the puffer answers the round prompt: a Daily Dive style category, or anyone in the yearbook in Classic mode. A good answer passes it to the next player.</li>
-          <li>The fuse is hidden and the whole room shares it. You always get at least 8 seconds when the puffer reaches you.</li>
-          <li>If it pops in your hands, you lose a heart. Everyone starts with 2.</li>
-          <li><strong>The rarer the person, the more your bar fills.</strong> How rare each person is stays secret. A full bar earns a heart.</li>
-          <li>No repeats for the whole game. Last one standing wins.</li>
-          <li>Wins unlock new marauders: 5, 10, 20, 35, 50, 75 and 100 wins. Everyone picks before every game.</li>
-          <li><strong>Daily Dive</strong> is a solo run: 7 prompts, 20 seconds each, one scored try a day.</li>
-        </ul>
-      </details>
+      <button type="button" class="card rules rules-btn" data-rules>
+        <span>📜 How to play</span><i aria-hidden="true">›</i>
+      </button>
+      <template id="rules-tpl">
+        <li>The host opens a room. Friends join from their own phones with the 4-letter code.</li>
+        <li>Whoever holds the puffer answers the round prompt: a Daily Dive style category, or anyone in the yearbook in Classic mode. A good answer passes it to the next player.</li>
+        <li>The fuse is hidden and the whole room shares it. You always get at least 8 seconds when the puffer reaches you.</li>
+        <li>If it pops in your hands, you lose a heart. Everyone starts with 2.</li>
+        <li><strong>The rarer the person, the more your bar fills.</strong> How rare each person is stays secret. A full bar earns a heart.</li>
+        <li>No repeats for the whole game. Last one standing wins.</li>
+        <li>Wins unlock new marauders: 5, 10, 20, 35, 50, 75 and 100 wins. Everyone picks before every game.</li>
+        <li><strong>Daily Dive</strong> is a solo run: 7 prompts, 20 seconds each, one scored try a day.</li>
+      </template>
       <p class="hint center" id="data-info"></p>
     </section>
 
@@ -75,6 +75,7 @@
       <header class="topbar">
         <span class="kicker">Lobby</span>
         <div class="top-actions">
+          <button type="button" class="icon" data-rules aria-label="How to play">?</button>
           <button type="button" class="name-chip" id="lobby-name" aria-label="Change your name">✎ <span></span></button>
           <button class="icon leave" aria-label="Leave room">✕</button>
         </div>
@@ -287,10 +288,13 @@
   <div id="overlay" class="overlay hidden">
     <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
   </div>
-  <div id="toast" class="toast hidden"></div>
+  <div id="sheet" class="overlay sheet hidden">
+    <div class="modal sheet-card" id="sheet-card" role="dialog" aria-modal="true"></div>
+  </div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=2.5"></script>
-  <script src="relay.js?v=2.5"></script>
-  <script src="game.js?v=2.5"></script>
+  <script src="data.js?v=2.6"></script>
+  <script src="relay.js?v=2.6"></script>
+  <script src="game.js?v=2.6"></script>
 </body>
 </html>

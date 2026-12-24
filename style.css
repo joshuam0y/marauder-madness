@@ -672,3 +672,163 @@ html.live-game .name-pop b { font-size: clamp(1.05rem, 5vw, 1.5rem); }
 .dive-best { margin: -2px 0 10px; color: var(--muted); font-weight: 700; font-size: 0.85rem; }
 .dive-past { margin-top: 10px; }
 .dive-past select { width: 100%; padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.28); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.16); font: inherit; font-weight: 700; }
+
+/* ───────── v2.6: tap/hover feedback, sheets, toasts, pass + pop effects ─────────
+   Motion ported from Starting Five (css/ui-motion.css, js/ui-motion.js): quick 120-180ms transitions, a springy lift on hover,
+   a squish on press, popups that pop in, toasts that slide up. Phones get :active feedback,
+   mice also get :hover. Nothing here changes rules or layout sizes. */
+:root { --spring: cubic-bezier(.2, .8, .3, 1.4); }
+
+button:focus-visible, .dd-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.row-form button, .pill-btn, .icon, .name-chip, .ghost, .char, .dd-btn, .dd-opt, .make-host, .remove,
+.chat-toggle, .chat-form button, .chat-head button, .rules-btn, .sheet-x, .name-hit {
+  transition: transform 0.18s var(--spring), background-color 0.12s ease, border-color 0.12s ease,
+    color 0.12s ease, box-shadow 0.15s ease, filter 0.12s ease;
+}
+.big { transition: translate 0.18s var(--spring), transform 0.12s var(--spring), box-shadow 0.12s ease, filter 0.12s ease; }
+.big.mo-mag { transition: translate 0.08s linear, transform 0.12s var(--spring), box-shadow 0.12s ease, filter 0.12s ease; }
+
+/* press: everything squishes a little under your thumb */
+.row-form button:active:not(:disabled), .pill-btn:active, .icon:active, .name-chip:active, .make-host:active,
+.chat-toggle:active, .chat-form button:active, .chat-head button:active, .sheet-x:active, .dd-opt:active {
+  transform: scale(0.92); transition-duration: 0.06s;
+}
+.ghost:active, .remove:active { transform: scale(0.96); color: var(--text); transition-duration: 0.06s; }
+.char:not(.locked):active { transform: scale(0.93); transition-duration: 0.06s; }
+.dd-btn:active { transform: scale(0.98); }
+.rules-btn:active { transform: scale(0.98); background: rgba(255, 255, 255, 0.12); }
+
+@media (hover: hover) {
+  .big:hover:not(:disabled) { filter: brightness(1.07); transform: translateY(-1px); box-shadow: 0 6px 0 var(--accent-dark); }
+  .big:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 var(--accent-dark); filter: none; }
+  .dive-cta:hover:not(:disabled) { box-shadow: 0 6px 0 #0a5568; }
+  .row-form button:hover:not(:disabled), .chat-form button:hover { filter: brightness(1.08); transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3); }
+  .pill-btn:hover, .name-chip:hover, .make-host:hover { background: rgba(255, 255, 255, 0.22); color: var(--text); transform: translateY(-1px); }
+  .icon:hover, .chat-head button:hover, .sheet-x:hover { background: rgba(255, 255, 255, 0.18); transform: translateY(-1px); }
+  .ghost:hover, .remove:hover { color: var(--text); }
+  .char:not(.locked):hover { transform: translateY(-3px); border-color: rgba(255, 210, 63, 0.5); background: rgba(255, 210, 63, 0.08); }
+  .char.on:hover { border-color: var(--accent); }
+  .dd-btn:hover { border-color: rgba(255, 210, 63, 0.45); }
+  .rules-btn:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 210, 63, 0.45); }
+  .rules-btn:hover i { transform: translateX(3px); }
+  .lobby-players li { transition: background-color 0.12s ease, transform 0.18s var(--spring); }
+  .lobby-players li:hover { background: rgba(255, 255, 255, 0.1); transform: translateX(2px); }
+}
+
+/* picking a marauder: a quick bounce; tapping a locked one shakes no */
+.char.just .char-av { animation: char-pick 0.45s var(--spring); }
+@keyframes char-pick { 0% { transform: scale(0.8); } 55% { transform: scale(1.18) rotate(-6deg); } 100% { transform: none; } }
+.char.locked { cursor: not-allowed; }
+.char.nope { animation: shake 0.32s; }
+
+/* "How to play" on the home screen is now a button that opens a sheet */
+.rules-btn {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  color: var(--text); font-weight: 700; font-size: 1rem; text-align: left;
+}
+.rules-btn i { font-style: normal; font-size: 1.4rem; line-height: 1; color: var(--accent); transition: transform 0.18s var(--spring); }
+
+/* ───────── sheets (rules, join, boarding) ───────── */
+.sheet { z-index: 15; animation: sheet-fade 0.18s ease; }
+.sheet.closing { animation: sheet-fade-out 0.18s ease forwards; }
+.sheet.closing .sheet-card { animation: sheet-out 0.18s ease forwards; }
+.sheet-card { position: relative; border-top: 3px solid var(--accent); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); }
+.sheet-card h2 { font-size: 1.7rem; }
+.sheet-x { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+.sheet-emoji { font-size: 2.6rem; line-height: 1; animation: wobble 1.2s ease-in-out infinite alternate; }
+.sheet-rules { text-align: left; margin: 10px 0 6px; padding-left: 20px; display: grid; gap: 8px; color: var(--muted); line-height: 1.35; }
+.sheet-rules li { animation: fadeUp 0.3s ease both; }
+.sheet-rules li:nth-child(2) { animation-delay: 0.03s; } .sheet-rules li:nth-child(3) { animation-delay: 0.06s; }
+.sheet-rules li:nth-child(4) { animation-delay: 0.09s; } .sheet-rules li:nth-child(5) { animation-delay: 0.12s; }
+.sheet-rules li:nth-child(6) { animation-delay: 0.15s; } .sheet-rules li:nth-child(7) { animation-delay: 0.18s; }
+.sheet-rules li:nth-child(8) { animation-delay: 0.21s; }
+.sheet-rules strong, .sheet-rules em { color: var(--text); }
+.sheet-kicker { margin: 4px 0 0; text-transform: uppercase; letter-spacing: 2px; font-size: 0.8rem; color: var(--muted); font-weight: 700; }
+.sheet-code { font-size: 3.6rem; line-height: 1.05; font-weight: 800; letter-spacing: 10px; padding-left: 10px; color: var(--accent); text-shadow: 0 5px 0 var(--accent-dark); margin: 2px 0 12px; animation: pop-in 0.45s var(--spring) 0.05s both; }
+.boarding-puffer { font-size: 3.4rem; line-height: 1; animation: bob 1s ease-in-out infinite alternate; }
+@keyframes bob { from { transform: translateY(-4px) rotate(-8deg); } to { transform: translateY(6px) rotate(8deg); } }
+@keyframes sheet-fade { from { opacity: 0; } }
+@keyframes sheet-fade-out { to { opacity: 0; } }
+@keyframes sheet-out { to { opacity: 0; transform: translateY(10px) scale(0.97); } }
+/* phones: sheets rise from the bottom like a drawer */
+@media (max-width: 560px) {
+  .sheet { place-items: end center; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+  .sheet-card { border-radius: 22px 22px 16px 16px; animation: sheet-up 0.32s cubic-bezier(.2, .9, .3, 1.05); }
+}
+@keyframes sheet-up { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: none; } }
+
+/* every game popup gets the same lifted look */
+.overlay:not(.sheet) { animation: sheet-fade 0.18s ease; }
+.modal { box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55); }
+
+/* ───────── toasts ───────── */
+.toast {
+  display: flex; align-items: center; gap: 10px; width: max-content;
+  border-left: 4px solid var(--rare); padding: 10px 16px 10px 12px; line-height: 1.25;
+}
+.toast::before {
+  content: 'i'; flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--rare); color: #08121c; font-size: 0.75rem; font-weight: 900;
+}
+.toast.bad { border-left-color: var(--bad); }
+.toast.bad::before { content: '!'; background: var(--bad); color: #fff; }
+.toast.ok { border-left-color: var(--good); }
+.toast.ok::before { content: '✓'; background: var(--good); }
+.toast.show { animation: toast-spring 0.32s var(--spring); }
+.toast.bad.show { animation: toast-spring 0.32s var(--spring), toast-nudge 0.3s 0.3s; }
+.toast.out { animation: toast-out 0.2s ease forwards; }
+@keyframes toast-spring { from { opacity: 0; transform: translate(-50%, 18px) scale(0.96); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes toast-nudge { 25%, 75% { transform: translate(calc(-50% - 4px), 0); } 50% { transform: translate(calc(-50% + 4px), 0); } }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, 10px); } }
+
+/* ───────── passing the puffer ───────── */
+#puffer-wrap::after {
+  content: ''; position: absolute; inset: 14%; border-radius: 50%; pointer-events: none;
+  border: 3px solid rgba(255, 255, 255, 0.7); opacity: 0;
+}
+#puffer-wrap.passed::after { animation: whoosh 0.5s ease-out; }
+@keyframes whoosh { 0% { opacity: 0.85; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.5); } }
+.seat.catch { animation: catch 0.65s var(--spring) var(--cd, 0s) both; }
+@keyframes catch {
+  0% { transform: translateY(0); }
+  30% { transform: translateY(-9px) scale(1.08); }
+  60% { transform: translateY(2px) scale(0.97); }
+  100% { transform: none; }
+}
+
+/* ───────── the fuse pops ───────── */
+#game.kaboom #arena { animation: arena-shake 0.45s cubic-bezier(.36, .07, .19, .97); }
+#game.kaboom-me #arena { animation: arena-shake-hard 0.6s cubic-bezier(.36, .07, .19, .97); }
+#game.kaboom::after {
+  content: ''; position: fixed; inset: 0; z-index: 9; pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 240, 200, 0.75), rgba(255, 93, 115, 0.35) 40%, transparent 70%);
+  animation: flash 0.55s ease-out forwards;
+}
+#game.kaboom-me::after { background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.85), rgba(255, 93, 115, 0.55) 45%, rgba(255, 93, 115, 0.15) 80%); }
+#puffer-wrap.popped::before {
+  content: ''; position: absolute; inset: 10%; border-radius: 50%; pointer-events: none; z-index: 2;
+  border: 6px solid rgba(255, 210, 63, 0.9); animation: shockwave 0.6s ease-out forwards;
+}
+@keyframes shockwave { from { opacity: 1; transform: scale(0.6); } to { opacity: 0; transform: scale(2.6); border-width: 1px; } }
+@keyframes flash { from { opacity: 1; } to { opacity: 0; } }
+@keyframes arena-shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-6px) rotate(-1deg); } 40%, 60% { transform: translateX(6px) rotate(1deg); } }
+@keyframes arena-shake-hard { 10%, 90% { transform: translate(-3px, 1px); } 20%, 80% { transform: translate(6px, -2px); } 30%, 50%, 70% { transform: translate(-10px, 2px) rotate(-2deg); } 40%, 60% { transform: translate(10px, -1px) rotate(2deg); } }
+.modal-emoji.boom { animation: boom 0.55s var(--spring); }
+@keyframes boom { 0% { transform: scale(0.3) rotate(-20deg); } 60% { transform: scale(1.35) rotate(8deg); } 100% { transform: none; } }
+.kaboom-title { color: var(--bad); text-shadow: 0 4px 0 #8a1d2c; animation: shake 0.4s 0.15s; }
+
+/* ───────── game over ───────── */
+.winner-av { position: relative; width: max-content; margin: 2px auto 6px; animation: pop-in 0.5s var(--spring) both; }
+.winner-av .char-av { width: 76px; height: 76px; font-size: 2.4rem; }
+.crown-tag { position: absolute; left: 50%; top: -18px; font-size: 1.6rem; transform: translateX(-50%) rotate(-8deg); animation: crown-drop 0.6s var(--spring) 0.25s both; }
+@keyframes crown-drop { from { opacity: 0; transform: translate(-50%, -24px) rotate(-30deg); } to { opacity: 1; transform: translateX(-50%) rotate(-8deg); } }
+.over-title { animation: fadeUp 0.35s ease 0.12s both; }
+.loot { position: fixed; left: 50%; top: 42%; width: 0; height: 0; z-index: 11; pointer-events: none; }
+.loot i { position: absolute; font-style: normal; font-size: 1.3rem; animation: loot 1.6s var(--d) cubic-bezier(.15, .7, .3, 1) both; }
+@keyframes loot {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  15% { opacity: 1; }
+  70% { opacity: 1; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 120px)) rotate(var(--r)) scale(0.8); }
+}

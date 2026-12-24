@@ -18,7 +18,7 @@
   const BAR_MAX = 600;
   const HEART_CAP = 5;
   // The only build label. Bump this string (and nothing else) when shipping a build. See HANDOFF.md.
-  const APP_VERSION = 'v2.5';
+  const APP_VERSION = 'v2.6';
   const SPIN_MS = 2500;   // wheel spin, kept inside 2.2–2.8s
   const SPIN_HOLD = 600;  // hold on the landed slice before the fuse starts
   // Tier colors (from krillion.io), most common → rarest: Plankton, Schooler, Rare, Deep Cut, One in a Krillion
@@ -961,7 +961,7 @@
       h.catSeed = '';
       h.cat = { name: ANY_RULE.text, answers: people };
       g.cat = {
-        t: remain ? 'No names left for that prompt — name anyone still unused' : 'No unused classmates left',
+        t: remain ? 'No names left for that prompt. Name anyone still unused' : 'No unused classmates left',
         id: 'any',
         n: people.length,
         left: remain,
@@ -1230,7 +1230,7 @@
     const w = wins();
     box.innerHTML = CHARS.map((c, i) => {
       const locked = w < c.wins;
-      return `<button type="button" class="char${c.id === sel ? ' on' : ''}${locked ? ' locked' : ''}" data-c="${c.id}"${locked ? ' disabled' : ''}>
+      return `<button type="button" class="char${c.id === sel ? ' on' : ''}${locked ? ' locked' : ''}" data-c="${c.id}"${locked ? ' aria-disabled="true"' : ''}>
         <span class="char-av fr${i}"><i>${locked ? '🔒' : c.icon}</i></span><b>${c.name}</b><small>${locked ? `${c.wins} wins` : c.id === sel ? 'Picked' : ''}</small></button>`;
     }).join('');
   }
@@ -1421,7 +1421,7 @@
     if (passBtn) passBtn.disabled = !mine;
     el.answer.disabled = false;
     el.answer.readOnly = false;
-    el.answer.placeholder = mine ? 'Name a classmate…' : 'Prefire ready — waits for your turn';
+    el.answer.placeholder = mine ? 'Name a classmate…' : 'Prefire ready. Pass on your turn';
     el.answer.enterKeyHint = mine ? 'send' : 'done';
     el.arena.classList.toggle('mine', mine);
     const turnKey = g.round + ':' + g.turn + ':' + (g.used ? g.used.length : 0) + ':' + g.cleared + ':' + g.phase;
@@ -1447,6 +1447,7 @@
       ST.gainFx = { seat: b.seat, color: tc(b.t), until: Date.now() + 1800 };
       bonusFx(b, b.seat === me);
       passFx();
+      ST.catchFx = { seat: g.turn, at: Date.now() };
       showNamePop(b, me, g);
       feed = { kind: 'bonus' }; feedFresh = true;
     }
@@ -1496,7 +1497,10 @@
       const hot = (g.phase === 'play' || g.phase === 'pop') && i === g.turn;
       // right after a correct answer the scorer's bar ring glows in the name's tier color (never a number)
       const fx = ST.gainFx && ST.gainFx.seat === i && Date.now() < ST.gainFx.until ? ST.gainFx.color : '';
-      return `<div class="seat${hot ? ' hot' : ''}${p.out ? ' out' : ''}${i === me ? ' me' : ''}${fx ? ' gain' : ''}" style="left:${50 + x * 39}%;top:${50 + y * 37}%;--h:${p.hue};--bar:${Math.min(100, ((p.bar || 0) / BAR_MAX) * 100)}%${fx ? `;--ring:${fx}` : ''}">
+      // the new holder does a little catch bounce; a negative delay keeps it smooth across redraws
+      const caught = hot && ST.catchFx && ST.catchFx.seat === i ? Date.now() - ST.catchFx.at : -1;
+      const catching = caught >= 0 && caught < 650;
+      return `<div class="seat${catching ? ' catch' : ''}${hot ? ' hot' : ''}${p.out ? ' out' : ''}${i === me ? ' me' : ''}${fx ? ' gain' : ''}" style="left:${50 + x * 39}%;top:${50 + y * 37}%;--h:${p.hue};--bar:${Math.min(100, ((p.bar || 0) / BAR_MAX) * 100)}%${fx ? `;--ring:${fx}` : ''}${catching ? `;--cd:-${caught}ms` : ''}">
         <div class="av"><span class="fr${charIdx(p.char)}">${p.out ? '💀' : charOf(p.char).icon}</span>${p.out ? '' : `<em class="hb">❤${p.lives}</em>`}</div>
         <div class="sname">${i === me ? `<button type="button" class="name-hit" data-rename aria-label="Change your name">${esc(p.name)}</button>` : esc(p.name)}</div>
       </div>`;
@@ -1567,6 +1571,11 @@
       return `<i style="--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d}px;--d:${Math.random() * 0.12}s"></i>`;
     }).join('');
     sfx.pop(); buzz(p.seat === me ? [150, 60, 250] : 80);
+    // screen shake + flash; harder if it blew up in your hands
+    const scr = el.screens.game;
+    scr.classList.remove('kaboom', 'kaboom-me'); void scr.offsetWidth;
+    scr.classList.add('kaboom'); if (p.seat === me) scr.classList.add('kaboom-me');
+    clearTimeout(ST.kaboomT); ST.kaboomT = setTimeout(() => scr.classList.remove('kaboom', 'kaboom-me'), 700);
   }
 
   function popLine(p, me) {
@@ -1585,8 +1594,8 @@
     }
     const who = p.seat === me ? 'You' : esc(ST.g && ST.g.pl[p.seat] ? ST.g.pl[p.seat].name : p.name);
     showModal(kind, `
-      <div class="modal-emoji">💥</div>
-      <h2>KABOOM!</h2>
+      <div class="modal-emoji boom">💥</div>
+      <h2 class="kaboom-title">KABOOM!</h2>
       <p class="modal-big">${who} ${p.out ? (p.seat === me ? 'are out!' : 'is out!') : `lose${p.seat === me ? '' : 's'} a heart`}</p>
       <div class="countdown"><i></i></div>
       <p class="modal-sub small">Next round starting…</p>`, true);
@@ -1623,14 +1632,25 @@
     }
     if (first) sfx.win();
     const w = g.winner >= 0 ? g.pl[g.winner] : null;
+    const loot = Array.from({ length: 26 }, (_, i) => {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, d = 120 + Math.random() * 140;
+      return `<i style="--x:${(Math.cos(a) * d).toFixed(0)}px;--y:${(Math.sin(a) * d).toFixed(0)}px;--r:${(Math.random() * 720 - 360).toFixed(0)}deg;--d:${(i * 0.025).toFixed(2)}s">${i % 3 ? '🪙' : i % 2 ? '✨' : '💎'}</i>`;
+    }).join('');
     showModal(key, `
-      <div class="modal-emoji">🏴‍☠️</div>
-      <h2>${w ? esc(title) : 'Game over'}</h2>
+      ${w ? `<div class="winner-av"><span class="char-av fr${charIdx(w.char)}"><i>${charOf(w.char).icon}</i></span><b class="crown-tag" aria-hidden="true">👑</b></div>` : '<div class="modal-emoji">🏴‍☠️</div>'}
+      <h2 class="over-title">${w ? esc(title) : 'Game over'}</h2>
       <p class="modal-sub">Survived ${g.round} round${g.round === 1 ? '' : 's'} · ${winsLine()}</p>
       ${unlock}
       ${isHost() ? '<button class="big" id="to-lobby">Next game: pick marauders</button>' : '<p class="modal-sub">Waiting for the host…</p>'}
       <button class="ghost" id="over-name" type="button">Change name</button>
       <button class="ghost" id="over-leave">Leave room</button>`);
+    if (first) {
+      // treasure spills out over the whole popup (lives on the overlay so the card doesn't clip it)
+      $$('.loot').forEach((x) => x.remove());
+      const box = document.createElement('div');
+      box.className = 'loot'; box.setAttribute('aria-hidden', 'true'); box.innerHTML = loot;
+      el.overlay.appendChild(box); setTimeout(() => box.remove(), 2200);
+    }
     const lobby = $('#to-lobby');
     if (lobby) lobby.addEventListener('click', () => { const gg = ST.g; gg.phase = 'lobby'; gg.pl.forEach((p) => { p.out = false; }); gg.v++; hideModal(); commit(); });
     $('#over-name').addEventListener('click', openNameEditor);
@@ -1731,9 +1751,110 @@
   }
 
   let toastT = 0;
-  function toast(msg) {
-    el.toast.textContent = msg; el.toast.classList.remove('hidden');
-    clearTimeout(toastT); toastT = setTimeout(() => el.toast.classList.add('hidden'), 2600);
+  // kind: 'bad' (red edge, buzz), 'ok' (green edge), or left out to guess from the wording.
+  function toast(msg, kind) {
+    const k = kind || (/copied|is now the host|host now/i.test(msg) ? 'ok'
+      : /first|taken|need|has to|must|letters|closed|can't|not /i.test(msg) ? 'bad' : '');
+    el.toast.textContent = msg;
+    el.toast.className = 'toast' + (k ? ' ' + k : '');
+    void el.toast.offsetWidth;
+    el.toast.classList.add('show');
+    if (k === 'bad') buzz(25);
+    clearTimeout(toastT);
+    toastT = setTimeout(() => {
+      el.toast.classList.add('out');
+      toastT = setTimeout(() => { el.toast.className = 'toast hidden'; }, 220);
+    }, 2600);
+  }
+
+  // Magnetic big buttons on mouse/trackpad only (ported from Starting Five's js/ui-motion.js).
+  if (matchMedia('(pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let mag = null;
+    const unmag = () => { if (mag) { mag.style.translate = ''; mag.classList.remove('mo-mag'); mag = null; } };
+    document.addEventListener('pointermove', (e) => {
+      const b = e.target.closest && e.target.closest('.big:not(:disabled)');
+      if (mag && mag !== b) unmag();
+      if (!b) return;
+      const r = b.getBoundingClientRect();
+      const x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width / 2)));
+      const y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height / 2)));
+      mag = b; b.classList.add('mo-mag');
+      b.style.translate = `${(x * 6).toFixed(1)}px ${(y * 4).toFixed(1)}px`;
+    }, { passive: true });
+    document.addEventListener('pointerleave', unmag);
+  }
+
+  // ───────── UI-only sheets (rules, joining a room) ─────────
+  // Separate from #overlay so game-state redraws never close them.
+  const sheet = { box: $('#sheet'), card: $('#sheet-card'), kind: '', watch: 0 };
+  function openSheet(kind, html) {
+    clearInterval(sheet.watch); sheet.watch = 0;
+    sheet.kind = kind;
+    sheet.card.dataset.kind = kind;
+    sheet.card.innerHTML = html;
+    sheet.box.classList.remove('hidden', 'closing');
+    sheet.card.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
+  }
+  function closeSheet() {
+    if (!sheet.kind) return;
+    clearInterval(sheet.watch); sheet.watch = 0;
+    sheet.kind = '';
+    sheet.box.classList.add('closing');
+    setTimeout(() => { if (!sheet.kind) { sheet.box.classList.add('hidden'); sheet.box.classList.remove('closing'); sheet.card.innerHTML = ''; } }, 180);
+  }
+  function openRules() {
+    const tpl = $('#rules-tpl');
+    openSheet('rules', `
+      <button type="button" class="sheet-x" data-close aria-label="Close">✕</button>
+      <div class="sheet-emoji" aria-hidden="true">🐡</div>
+      <h2>How to play</h2>
+      <ul class="sheet-rules">${tpl ? tpl.innerHTML : ''}</ul>
+      <button type="button" class="big" data-close>Got it</button>`);
+  }
+  // Invite links land here: a quick card to set your name before boarding.
+  function openJoinSheet(code) {
+    const nm = cleanName(el.name.value);
+    openSheet('join', `
+      <button type="button" class="sheet-x" data-close aria-label="Close">✕</button>
+      <p class="sheet-kicker">You're invited to</p>
+      <div class="sheet-code">${esc(code)}</div>
+      <form id="sheet-join" class="name-edit" autocomplete="off">
+        <input id="sheet-name" maxlength="16" placeholder="Your name" autocomplete="off" autocapitalize="words" enterkeyhint="go" aria-label="Your name" value="${esc(nm)}">
+        <button class="big" type="submit">${ST.char ? 'Board the ship' : 'Next: pick a marauder'}</button>
+      </form>
+      <button type="button" class="ghost" data-close>Not now</button>`);
+    const input = $('#sheet-name');
+    if (!nm) setTimeout(() => input.focus(), 250);
+    $('#sheet-join').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const n = cleanName(input.value);
+      if (!n) { toast('Type your name first.'); input.focus(); return; }
+      el.name.value = n; rememberName(n);
+      el.code.value = code;
+      closeSheet();
+      if (needChar()) return;
+      join(code);
+      showBoarding(code);
+    });
+  }
+  // While a guest connects, show a little boarding card instead of a silent wait.
+  function showBoarding(code) {
+    if (!ST.role || ST.g) return;
+    openSheet('boarding', `
+      <div class="boarding-puffer" aria-hidden="true">🐡</div>
+      <h2>Boarding ${esc(code)}…</h2>
+      <p class="modal-sub" id="boarding-line">Finding the ship</p>
+      <button type="button" class="ghost" id="boarding-cancel">Cancel</button>`);
+    $('#boarding-cancel').addEventListener('click', () => { closeSheet(); leave(); });
+    const t0 = Date.now();
+    sheet.watch = setInterval(() => {
+      if (sheet.kind !== 'boarding') return;
+      if (!ST.role || (ST.g && ST.seat >= 0) || current !== 'home') { closeSheet(); return; }
+      const line = $('#boarding-line');
+      if (!line) return;
+      if (ST.err) line.innerHTML = `<span class="bad">${esc(ST.err)}</span>`;
+      else if (Date.now() - t0 > 6000) line.textContent = 'Still looking. Is the host\'s room open?';
+    }, 250);
   }
 
   // smooth puffer inflation + fuse ticks, on every phone
@@ -2278,8 +2399,19 @@
     if (ST.chatOpen) input.focus({ preventScroll: true });
   });
   const needChar = () => { if (ST.char) return false; toast('Pick your marauder first.'); $('#char-grid').scrollIntoView({ behavior: 'smooth', block: 'center' }); return true; };
-  $('#char-grid').addEventListener('click', (e) => { const b = e.target.closest('.char:not(.locked)'); if (b) pickChar(b.dataset.c); });
-  $('#lobby-grid').addEventListener('click', (e) => { const b = e.target.closest('.char:not(.locked)'); if (b) pickChar(b.dataset.c); });
+  const charTap = (e) => {
+    const b = e.target.closest('.char'); if (!b) return;
+    if (b.classList.contains('locked')) {
+      const c = CHARS.find((x) => x.id === b.dataset.c);
+      b.classList.remove('nope'); void b.offsetWidth; b.classList.add('nope');
+      if (c) toast(`${c.name} unlocks at ${c.wins} wins.`, 'info');
+      return;
+    }
+    pickChar(b.dataset.c);
+    $$(`.char[data-c="${b.dataset.c}"]`).forEach((x) => x.classList.add('just'));
+  };
+  $('#char-grid').addEventListener('click', charTap);
+  $('#lobby-grid').addEventListener('click', charTap);
   $('#host').addEventListener('click', () => {
     if (needChar()) return;
     const n = cleanName(el.name.value);
@@ -2287,7 +2419,15 @@
     el.name.value = n; rememberName(n);
     ctx(); hostNew();
   });
-  $('#join-form').addEventListener('submit', (e) => { e.preventDefault(); if (!needChar()) join(el.code.value); });
+  $('#join-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (needChar()) return;
+    join(el.code.value);
+    if (ST.role && !ST.g) showBoarding(ST.code);
+  });
+  $$('[data-rules]').forEach((b) => b.addEventListener('click', openRules));
+  $('#sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget && sheet.kind !== 'boarding') closeSheet(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.kind && sheet.kind !== 'boarding') closeSheet(); });
   el.code.addEventListener('input', () => { el.code.value = el.code.value.toUpperCase().replace(/[^A-Z]/g, ''); });
   el.rejoin.addEventListener('click', () => {
     if (el.rejoin.dataset.kind === 'host') {
@@ -2401,7 +2541,7 @@
   if (linkCode === 'DAILY') { history.replaceState(null, '', location.pathname + location.search); openDaily(); }
   else if (/^[A-Z]{4}$/.test(linkCode)) {
     el.code.value = linkCode;
-    if (el.name.value.trim() && ST.char) join(linkCode); else if (!ST.char) toast(`Pick your marauder, then tap Join for room ${linkCode}`); else { el.name.focus(); toast(`Type your name, then tap Join for room ${linkCode}`); }
+    if (el.name.value.trim() && ST.char) { join(linkCode); showBoarding(linkCode); } else openJoinSheet(linkCode);
   }
 
   renderMute();
